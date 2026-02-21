@@ -9,9 +9,10 @@ import {
   serverTimestamp,
 } from "firebase/firestore";
 import { auth, db } from "../config/firebase";
+import { HealthAlertService } from "./HealthAlertService";
 
-// Key Groq của bạn
-const GROQ_API_KEY = process.env.EXPO_PUBLIC_GROQ_API_KEY || ""; //
+const GROQ_API_KEY = process.env.EXPO_PUBLIC_GROQ_API_KEY || "";
+const VPS_URL = "http://160.30.113.26:3000";
 
 export const HealthService = {
   analyzeImage: async (base64Image: string) => {
@@ -134,11 +135,52 @@ export const HealthService = {
   saveRecord: async (data: any) => {
     const user = auth.currentUser;
     if (!user) throw new Error("Chưa đăng nhập");
-    await addDoc(collection(db, "users", user.uid, "health_records"), {
-      ...data,
-      createdAt: serverTimestamp(),
-      displayDate: new Date().toLocaleDateString("vi-VN"),
-    });
+
+    try {
+      // Gọi VPS để tính toán AI stroke risk
+      const response = await fetch(`${VPS_URL}/analyze-health`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          userId: user.uid,
+          sys: data.sys,
+          dia: data.dia,
+          pulse: data.pulse
+        })
+      });
+      
+      const result = await response.json();
+      
+      // Lưu vào Firestore với kết quả AI
+      const recordData = {
+        ...data,
+        stroke_risk: result.stroke_risk || null,
+        risk_score: result.risk_score || null,
+        createdAt: serverTimestamp(),
+        displayDate: new Date().toLocaleDateString("vi-VN"),
+      };
+      
+      await addDoc(collection(db, "users", user.uid, "health_records"), recordData);
+      
+      // Phân tích xu hướng và gửi thông báo cho người thân
+      await HealthAlertService.analyzeAndNotify(user.uid, {
+        sys: data.sys,
+        dia: data.dia,
+        pulse: data.pulse,
+        risk_score: result.risk_score || 0
+      });
+      
+      return result;
+    } catch (e) {
+      console.error("Lỗi gọi VPS Health:", e);
+      // Fallback: Lưu không có AI prediction
+      await addDoc(collection(db, "users", user.uid, "health_records"), {
+        ...data,
+        createdAt: serverTimestamp(),
+        displayDate: new Date().toLocaleDateString("vi-VN"),
+      });
+      throw e;
+    }
   },
 
   getRecords: async (days: number = 7) => {

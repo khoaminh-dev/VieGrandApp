@@ -72,18 +72,31 @@ export default function HealthResult() {
     }
   }, [metrics.sys, metrics.dia]);
 
-  // 3. Lưu dữ liệu thật
+  // 3. Lưu dữ liệu và hiển thị kết quả stroke risk
   const saveResult = async () => {
     try {
-      await HealthService.saveRecord({
+      const result = await HealthService.saveRecord({
         sys: parseInt(metrics.sys),
         dia: parseInt(metrics.dia),
         pulse: parseInt(metrics.pulse),
         note: evaluation.status,
       });
-      Alert.alert("Thành công", "Đã lưu kết quả sức khỏe!", [
-        { text: "Xem biểu đồ", onPress: () => router.replace("/health/chart") },
-      ]);
+      
+      // Hiển thị kết quả stroke risk nếu có
+      if (result && result.risk_score !== undefined) {
+        Alert.alert(
+          "✅ Đã lưu kết quả",
+          `Nguy cơ đột quỵ: ${result.risk_score}%\n${result.risk?.label || ''}`,
+          [
+            { text: "Xem biểu đồ", onPress: () => router.replace("/health/chart") },
+            { text: "Đóng" }
+          ]
+        );
+      } else {
+        Alert.alert("Thành công", "Đã lưu kết quả sức khỏe!", [
+          { text: "Xem biểu đồ", onPress: () => router.replace("/health/chart") },
+        ]);
+      }
     } catch (e) {
       Alert.alert("Lỗi", "Không thể lưu dữ liệu.");
     }

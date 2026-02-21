@@ -41,10 +41,10 @@ export default function RelativeTabLayout() {
           snapshot.docChanges().forEach((change) => {
             if (change.type === "added" && Platform.OS !== "web") {
               const data = change.doc.data();
-              NotificationService.triggerLocalNotification(
-                data.title,
-                data.body,
-              );
+              // Hỗ trợ cả 2 format: title/body (chat) và message (health)
+              const title = data.title || "Thông báo sức khỏe";
+              const body = data.body || data.message || "Có cập nhật mới";
+              NotificationService.triggerLocalNotification(title, body);
             }
           });
         });
