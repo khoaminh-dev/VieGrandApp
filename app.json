@@ -12,7 +12,8 @@
       "supportsTablet": true,
       "infoPlist": {
         "NSSpeechRecognitionUsageDescription": "VieGrand cần quyền nhận diện giọng nói để hiểu lệnh của bạn.",
-        "NSMicrophoneUsageDescription": "VieGrand cần quyền micro để nghe lệnh thoại của bạn."
+        "NSMicrophoneUsageDescription": "VieGrand cần quyền micro để nghe lệnh thoại của bạn.",
+        "ITSAppUsesNonExemptEncryption": false
       },
       "bundleIdentifier": "com.shibe.VieGrandApp"
     },
