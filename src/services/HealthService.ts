@@ -136,8 +136,13 @@ export const HealthService = {
     const user = auth.currentUser;
     if (!user) throw new Error("Chưa đăng nhập");
 
+    console.log("👉 [saveRecord] Bắt đầu - userId:", user.uid);
+    console.log("👉 [saveRecord] Data:", data);
+
+    let result: any = { risk_score: 0 };
+    
     try {
-      // Gọi VPS để tính toán AI stroke risk
+      // Gọi VPS để tính toán AI stroke risk và lưu vào Firestore
       const response = await fetch(`${VPS_URL}/analyze-health`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -146,41 +151,28 @@ export const HealthService = {
           sys: data.sys,
           dia: data.dia,
           pulse: data.pulse
-        })
+        }),
+        timeout: 5000
       });
       
-      const result = await response.json();
-      
-      // Lưu vào Firestore với kết quả AI
-      const recordData = {
-        ...data,
-        stroke_risk: result.stroke_risk || null,
-        risk_score: result.risk_score || null,
-        createdAt: serverTimestamp(),
-        displayDate: new Date().toLocaleDateString("vi-VN"),
-      };
-      
-      await addDoc(collection(db, "users", user.uid, "health_records"), recordData);
-      
-      // Phân tích xu hướng và gửi thông báo cho người thân
-      await HealthAlertService.analyzeAndNotify(user.uid, {
-        sys: data.sys,
-        dia: data.dia,
-        pulse: data.pulse,
-        risk_score: result.risk_score || 0
-      });
-      
-      return result;
+      result = await response.json();
+      console.log("✅ [saveRecord] VPS đã lưu vào Firestore");
     } catch (e) {
-      console.error("Lỗi gọi VPS Health:", e);
-      // Fallback: Lưu không có AI prediction
-      await addDoc(collection(db, "users", user.uid, "health_records"), {
-        ...data,
-        createdAt: serverTimestamp(),
-        displayDate: new Date().toLocaleDateString("vi-VN"),
-      });
+      console.error("⚠️ Lỗi gọi VPS:", e);
       throw e;
     }
+    
+    // Phân tích xu hướng và gửi thông báo cho người thân
+    console.log("👉 Bắt đầu phân tích và gửi thông báo...");
+    await HealthAlertService.analyzeAndNotify(user.uid, {
+      sys: data.sys,
+      dia: data.dia,
+      pulse: data.pulse,
+      risk_score: result.risk_score || 0
+    });
+    console.log("✅ Hoàn tất gửi thông báo");
+    
+    return result;
   },
 
   getRecords: async (days: number = 7) => {

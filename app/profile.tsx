@@ -402,31 +402,54 @@ const InfoRow = ({
   field,
   isMultiline,
   isLast,
-}: any) => (
-  <View style={[styles.row, isLast && { borderBottomWidth: 0 }]}>
-    <Text style={styles.rowLabel}>{label}</Text>
-    <View style={styles.rowValueArea}>
-      {isEditing ? (
-        <TextInput
-          style={styles.textInput}
-          value={value}
-          onChangeText={(v) => onUpdate(field, v)}
-          multiline={isMultiline}
-        />
-      ) : (
-        <Text style={styles.rowValueText}>{value || "---"}</Text>
-      )}
-      {!isEditing && (
-        <Ionicons
-          name="chevron-forward"
-          size={14}
-          color="#DDD"
-          style={{ marginLeft: 5 }}
-        />
-      )}
+}: any) => {
+  // Các field y tế cần dropdown Có/Không
+  const medicalFields = ['hypertension', 'heartDisease', 'stroke'];
+  const isMedicalField = medicalFields.includes(field);
+
+  return (
+    <View style={[styles.row, isLast && { borderBottomWidth: 0 }]}>
+      <Text style={styles.rowLabel}>{label}</Text>
+      <View style={styles.rowValueArea}>
+        {isEditing ? (
+          isMedicalField ? (
+            <View style={styles.toggleContainer}>
+              <TouchableOpacity
+                style={[styles.toggleBtn, value === "Có" && styles.toggleBtnActive]}
+                onPress={() => onUpdate(field, "Có")}
+              >
+                <Text style={[styles.toggleText, value === "Có" && styles.toggleTextActive]}>Có</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.toggleBtn, value === "Không" && styles.toggleBtnActive]}
+                onPress={() => onUpdate(field, "Không")}
+              >
+                <Text style={[styles.toggleText, value === "Không" && styles.toggleTextActive]}>Không</Text>
+              </TouchableOpacity>
+            </View>
+          ) : (
+            <TextInput
+              style={styles.textInput}
+              value={value}
+              onChangeText={(v) => onUpdate(field, v)}
+              multiline={isMultiline}
+            />
+          )
+        ) : (
+          <Text style={styles.rowValueText}>{value || "---"}</Text>
+        )}
+        {!isEditing && (
+          <Ionicons
+            name="chevron-forward"
+            size={14}
+            color="#DDD"
+            style={{ marginLeft: 5 }}
+          />
+        )}
+      </View>
     </View>
-  </View>
-);
+  );
+};
 
 const styles = StyleSheet.create({
   safeArea: { flex: 1, backgroundColor: "#F8F9FA" },
@@ -541,6 +564,30 @@ const styles = StyleSheet.create({
     borderBottomColor: "#0055aa",
     textAlign: "right",
     minWidth: 100,
+  },
+  toggleContainer: {
+    flexDirection: "row",
+    gap: 8,
+  },
+  toggleBtn: {
+    paddingHorizontal: 16,
+    paddingVertical: 6,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: "#DDD",
+    backgroundColor: "#F5F5F5",
+  },
+  toggleBtnActive: {
+    backgroundColor: "#0055aa",
+    borderColor: "#0055aa",
+  },
+  toggleText: {
+    fontSize: 14,
+    color: "#666",
+    fontWeight: "600",
+  },
+  toggleTextActive: {
+    color: "white",
   },
   statusContainer: { flexDirection: "row", alignItems: "center", gap: 6 },
   statusDot: { width: 8, height: 8, borderRadius: 4 },

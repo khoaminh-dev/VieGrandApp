@@ -73,7 +73,15 @@ export default function HealthResult() {
   }, [metrics.sys, metrics.dia]);
 
   // 3. Lưu dữ liệu và hiển thị kết quả stroke risk
+  const [isSaving, setIsSaving] = useState(false);
+  
   const saveResult = async () => {
+    if (isSaving) {
+      console.log("⚠️ Đang lưu, bỏ qua...");
+      return;
+    }
+    
+    setIsSaving(true);
     try {
       const result = await HealthService.saveRecord({
         sys: parseInt(metrics.sys),
@@ -99,6 +107,8 @@ export default function HealthResult() {
       }
     } catch (e) {
       Alert.alert("Lỗi", "Không thể lưu dữ liệu.");
+    } finally {
+      setIsSaving(false);
     }
   };
 
@@ -157,9 +167,15 @@ export default function HealthResult() {
         )}
 
         {!loading && (
-          <TouchableOpacity style={styles.saveBtn} onPress={saveResult}>
+          <TouchableOpacity 
+            style={[styles.saveBtn, isSaving && { opacity: 0.5 }]} 
+            onPress={saveResult}
+            disabled={isSaving}
+          >
             <Ionicons name="cloud-upload-outline" size={20} color="white" />
-            <Text style={styles.saveBtnText}>Ghi nhận kết quả</Text>
+            <Text style={styles.saveBtnText}>
+              {isSaving ? "Đang lưu..." : "Ghi nhận kết quả"}
+            </Text>
           </TouchableOpacity>
         )}
       </ScrollView>

@@ -21,27 +21,20 @@ export default function StrokeRisk() {
   const router = useRouter();
   const [loading, setLoading] = useState(true);
   const [analysis, setAnalysis] = useState<any>(null);
-  const [dataType, setDataType] = useState<"high" | "normal" | "medium">("high");
 
   useEffect(() => {
     loadAnalysis();
-  }, [dataType]);
+  }, []);
 
   const loadAnalysis = async () => {
     try {
-      const data = await StrokeRiskService.getAnalysis(dataType);
+      const data = await StrokeRiskService.getAnalysis();
       setAnalysis(data);
     } catch (e) {
       console.log("Lỗi load analysis:", e);
     } finally {
       setLoading(false);
     }
-  };
-
-  const toggleDataType = () => {
-    if (dataType === "high") setDataType("medium");
-    else if (dataType === "medium") setDataType("normal");
-    else setDataType("high");
   };
 
   if (loading) {
@@ -55,10 +48,21 @@ export default function StrokeRisk() {
     );
   }
 
-  if (!analysis) {
+  if (!analysis || analysis.score === 0) {
     return (
       <SafeAreaView style={styles.container}>
-        <Text style={styles.errorText}>Không thể tải dữ liệu</Text>
+        <View style={styles.header}>
+          <TouchableOpacity style={styles.backBtn} onPress={() => router.back()}>
+            <Ionicons name="chevron-back" size={28} color="#007AFF" />
+          </TouchableOpacity>
+          <Text style={styles.headerTitle}>Nguy cơ đột quỵ</Text>
+          <View style={{ width: 40 }} />
+        </View>
+        <View style={styles.loadingContainer}>
+          <Ionicons name="bar-chart-outline" size={80} color="#CCC" />
+          <Text style={styles.errorText}>Không có dữ liệu</Text>
+          <Text style={styles.errorSubText}>Hãy ghi nhận huyết áp để xem phân tích</Text>
+        </View>
       </SafeAreaView>
     );
   }
@@ -72,12 +76,7 @@ export default function StrokeRisk() {
           <Ionicons name="chevron-back" size={28} color="#007AFF" />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Nguy cơ đột quỵ</Text>
-        <TouchableOpacity 
-          style={styles.hiddenBtn} 
-          onPress={toggleDataType}
-        >
-          <View style={{ width: 40, height: 40 }} />
-        </TouchableOpacity>
+        <View style={{ width: 40 }} />
       </View>
 
       <ScrollView contentContainerStyle={styles.content}>
@@ -131,24 +130,24 @@ export default function StrokeRisk() {
         {/* Thông tin cá nhân - Cards nhỏ */}
         <Text style={styles.sectionTitle}>📋 Thông tin sức khỏe</Text>
         <View style={styles.infoGrid}>
-          <InfoCard icon="person" label="Tuổi" value={`${profile.age}`} />
+          <InfoCard icon="person" label="Tuổi" value={profile.age > 0 ? `${profile.age}` : "N/A"} />
           <InfoCard
             icon="fitness"
             label="BMI"
-            value={profile.bmi?.toFixed(1) || "N/A"}
-            alert={profile.bmi > 25}
+            value={typeof profile.bmi === 'number' && profile.bmi > 0 ? profile.bmi.toFixed(1) : "N/A"}
+            alert={typeof profile.bmi === 'number' && profile.bmi > 25}
           />
           <InfoCard
             icon="heart"
             label="Huyết áp"
-            value={profile.hasHypertension ? "Có" : "Không"}
-            alert={profile.hasHypertension}
+            value={profile.hasHypertension === true ? "Có" : profile.hasHypertension === false ? "Không" : "N/A"}
+            alert={profile.hasHypertension === true}
           />
           <InfoCard
             icon="medical"
             label="Bệnh tim"
-            value={profile.hasHeartDisease ? "Có" : "Không"}
-            alert={profile.hasHeartDisease}
+            value={profile.hasHeartDisease === true ? "Có" : profile.hasHeartDisease === false ? "Không" : "N/A"}
+            alert={profile.hasHeartDisease === true}
           />
         </View>
 
@@ -202,8 +201,15 @@ const styles = StyleSheet.create({
   errorText: {
     textAlign: "center",
     color: "#999",
-    marginTop: 50,
-    fontSize: 16,
+    marginTop: 20,
+    fontSize: 18,
+    fontWeight: "600",
+  },
+  errorSubText: {
+    textAlign: "center",
+    color: "#BBB",
+    marginTop: 8,
+    fontSize: 14,
   },
 
   disclaimerCard: {

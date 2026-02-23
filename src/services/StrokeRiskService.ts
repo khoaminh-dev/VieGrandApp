@@ -1,156 +1,6 @@
 // src/services/StrokeRiskService.ts
-import { doc, getDoc, updateDoc } from "firebase/firestore";
+import { doc, getDoc, updateDoc, collection, query, orderBy, limit, getDocs } from "firebase/firestore";
 import { auth, db } from "../config/firebase";
-
-// Mock data cho user "wzoLe5coNBdylq2NCDnmGoLlhty1"
-const MOCK_USER_DATA = {
-  uid: "wzoLe5coNBdylq2NCDnmGoLlhty1",
-  profile: {
-    age: 68,
-    gender: "male",
-    hasHypertension: true,
-    hasHeartDisease: false,
-    smokingStatus: "former", // never, former, current
-    bmi: 26.5,
-  },
-  dailyData: [
-    {
-      date: "2024-01-15",
-      systolic: 145,
-      diastolic: 92,
-      heartRate: 78,
-      glucose: 110,
-    },
-    {
-      date: "2024-01-14",
-      systolic: 142,
-      diastolic: 88,
-      heartRate: 75,
-      glucose: 105,
-    },
-    {
-      date: "2024-01-13",
-      systolic: 148,
-      diastolic: 95,
-      heartRate: 82,
-      glucose: 115,
-    },
-    {
-      date: "2024-01-12",
-      systolic: 140,
-      diastolic: 85,
-      heartRate: 76,
-      glucose: 108,
-    },
-    {
-      date: "2024-01-11",
-      systolic: 152,
-      diastolic: 98,
-      heartRate: 85,
-      glucose: 120,
-    },
-  ],
-};
-
-// Mock data bình thường (nguy cơ thấp)
-const NORMAL_USER_DATA = {
-  uid: "wzoLe5coNBdylq2NCDnmGoLlhty1",
-  profile: {
-    age: 48,
-    gender: "male",
-    hasHypertension: false,
-    hasHeartDisease: false,
-    smokingStatus: "never",
-    bmi: 24.0,
-  },
-  dailyData: [
-    {
-      date: "2024-01-15",
-      systolic: 128,
-      diastolic: 82,
-      heartRate: 72,
-      glucose: 100,
-    },
-    {
-      date: "2024-01-14",
-      systolic: 126,
-      diastolic: 80,
-      heartRate: 70,
-      glucose: 98,
-    },
-    {
-      date: "2024-01-13",
-      systolic: 125,
-      diastolic: 79,
-      heartRate: 71,
-      glucose: 96,
-    },
-    {
-      date: "2024-01-12",
-      systolic: 129,
-      diastolic: 83,
-      heartRate: 73,
-      glucose: 102,
-    },
-    {
-      date: "2024-01-11",
-      systolic: 127,
-      diastolic: 81,
-      heartRate: 72,
-      glucose: 99,
-    },
-  ],
-};
-
-// Mock data trung bình (nguy cơ vừa phải)
-const MEDIUM_USER_DATA = {
-  uid: "wzoLe5coNBdylq2NCDnmGoLlhty1",
-  profile: {
-    age: 58,
-    gender: "male",
-    hasHypertension: true,
-    hasHeartDisease: false,
-    smokingStatus: "former",
-    bmi: 24.5,
-  },
-  dailyData: [
-    {
-      date: "2024-01-15",
-      systolic: 132,
-      diastolic: 84,
-      heartRate: 72,
-      glucose: 102,
-    },
-    {
-      date: "2024-01-14",
-      systolic: 135,
-      diastolic: 86,
-      heartRate: 74,
-      glucose: 105,
-    },
-    {
-      date: "2024-01-13",
-      systolic: 130,
-      diastolic: 82,
-      heartRate: 70,
-      glucose: 100,
-    },
-    {
-      date: "2024-01-12",
-      systolic: 138,
-      diastolic: 88,
-      heartRate: 76,
-      glucose: 108,
-    },
-    {
-      date: "2024-01-11",
-      systolic: 133,
-      diastolic: 85,
-      heartRate: 73,
-      glucose: 103,
-    },
-  ],
-};
 
 export const StrokeRiskService = {
   // Tính điểm nguy cơ đột quỵ (0-100)
@@ -177,9 +27,9 @@ export const StrokeRiskService = {
     // Dữ liệu hằng ngày - trung bình 5 ngày gần nhất (0-20 điểm)
     if (recentData.length > 0) {
       const avgSys =
-        recentData.reduce((sum, d) => sum + d.systolic, 0) / recentData.length;
+        recentData.reduce((sum, d) => sum + (d.sys || 0), 0) / recentData.length;
       const avgDia =
-        recentData.reduce((sum, d) => sum + d.diastolic, 0) / recentData.length;
+        recentData.reduce((sum, d) => sum + (d.dia || 0), 0) / recentData.length;
 
       if (avgSys > 140 || avgDia > 90) score += 20;
       else if (avgSys > 130 || avgDia > 85) score += 10;
@@ -221,62 +71,49 @@ export const StrokeRiskService = {
     return recommendations;
   },
 
-  // Lấy dữ liệu phân tích (mock hoặc thật)
-  getAnalysis: async (dataType: "high" | "normal" | "medium" = "high") => {
+  // Lấy dữ liệu phân tích từ VPS (tính trung bình 7 ngày)
+  getAnalysis: async () => {
     const user = auth.currentUser;
-
-    // Nếu là user mock, trả về mock data
-    if (user?.uid === MOCK_USER_DATA.uid) {
-      let mockData;
-      if (dataType === "normal") {
-        mockData = NORMAL_USER_DATA;
-      } else if (dataType === "medium") {
-        mockData = MEDIUM_USER_DATA;
-      } else {
-        mockData = MOCK_USER_DATA;
-      }
-
-      const score = StrokeRiskService.calculateRiskScore(
-        mockData.profile,
-        mockData.dailyData,
-      );
-      const risk = StrokeRiskService.getRiskLevel(score);
-      const recommendations = StrokeRiskService.getRecommendations(
-        score,
-        mockData.profile,
-      );
-
-      return {
-        score,
-        risk,
-        recommendations,
-        profile: mockData.profile,
-        recentData: mockData.dailyData,
-      };
-    }
-
-    // Nếu là user thật, lấy từ Firestore
     if (!user) throw new Error("Chưa đăng nhập");
 
-    const docSnap = await getDoc(doc(db, "users", user.uid));
-    if (!docSnap.exists()) {
+    // Lấy 7 bản ghi gần nhất từ health_records
+    const q = query(
+      collection(db, "users", user.uid, "health_records"),
+      orderBy("createdAt", "desc"),
+      limit(7)
+    );
+    const snapshot = await getDocs(q);
+    const recentData = snapshot.docs.map(doc => doc.data());
+
+    if (recentData.length === 0) {
       return {
         score: 0,
         risk: { level: "low", color: "#4CAF50", label: "Chưa có dữ liệu" },
-        recommendations: [],
+        recommendations: ["Hãy bắt đầu ghi nhận chỉ số huyết áp hàng ngày"],
+        profile: {},
+        recentData: []
       };
     }
 
-    const userData = docSnap.data();
-    const profile = userData.strokeProfile || {};
-    const recentData = userData.recentHealthData || [];
+    // Lấy thông tin profile từ user document
+    const docSnap = await getDoc(doc(db, "users", user.uid));
+    const userData = docSnap.exists() ? docSnap.data() : {};
+    
+    // Tạo profile từ data có sẵn
+    const profile = {
+      age: userData.age || 0,
+      gender: userData.gender || "male",
+      hasHypertension: userData.hypertension === "Có" || userData.hypertension === true,
+      hasHeartDisease: userData.heartDisease === "Có" || userData.heartDisease === true,
+      smokingStatus: userData.smoking === "Có" || userData.smoking === "Đang hút" ? "current" : userData.smoking === "Đã bỏ" ? "former" : "never",
+      bmi: parseFloat(userData.bmi) || 0
+    };
 
-    const score = StrokeRiskService.calculateRiskScore(profile, recentData);
+    // Tính trung bình stroke_risk của 7 ngày (VPS tính từng ngày)
+    const avgRisk = recentData.reduce((sum, r) => sum + (r.stroke_risk || 0), 0) / recentData.length;
+    const score = Math.round(avgRisk);
     const risk = StrokeRiskService.getRiskLevel(score);
-    const recommendations = StrokeRiskService.getRecommendations(
-      score,
-      profile,
-    );
+    const recommendations = StrokeRiskService.getRecommendations(score, profile);
 
     return { score, risk, recommendations, profile, recentData };
   },
