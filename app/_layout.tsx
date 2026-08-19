@@ -2,35 +2,30 @@ import { Stack } from "expo-router";
 import React, { useEffect, useRef, useState } from "react";
 import {
   Animated,
-  AppState,
   Dimensions,
   Image,
   StyleSheet,
   View
 } from "react-native";
+import { SafeAreaProvider } from "react-native-safe-area-context";
+import { VoiceAssistantProvider } from "../src/contexts/VoiceAssistantContext";
 
 const logo = require("../assets/images/logo_viegrand.png");
+// Chỉ hiện splash một lần trong mỗi phiên JS. Khi Voice Agent chuyển màn hình
+// hoặc quay lại từ STT/camera, navigator có thể được dựng lại nhưng modal phải
+// tiếp tục cuộc hội thoại thay vì bị splash che và reset.
+let hasShownStartupSplash = false;
 
 export default function RootLayout() {
-  const [splashVisible, setSplashVisible] = useState(true); // hiện khi khởi động
+  const [splashVisible, setSplashVisible] = useState(() => {
+    if (hasShownStartupSplash) return false;
+    hasShownStartupSplash = true;
+    return true;
+  });
   const opacity = useRef(new Animated.Value(1)).current;
-  const appState = useRef(AppState.currentState);
-
-  const showSplash = (duration = 900) => {
-    setSplashVisible(true);
-    opacity.setValue(1);
-    // Ẩn dần
-    setTimeout(() => {
-      Animated.timing(opacity, {
-        toValue: 0,
-        duration: 500,
-        useNativeDriver: true,
-      }).start(() => setSplashVisible(false));
-    }, duration);
-  };
 
   useEffect(() => {
-    // Ẩn splash lần đầu sau 1s
+    if (!splashVisible) return;
     const t = setTimeout(() => {
       Animated.timing(opacity, {
         toValue: 0,
@@ -38,37 +33,26 @@ export default function RootLayout() {
         useNativeDriver: true,
       }).start(() => setSplashVisible(false));
     }, 1000);
-
-    // Lắng nghe khi app trở về foreground
-    const sub = AppState.addEventListener("change", (next) => {
-      if (appState.current.match(/inactive|background/) && next === "active") {
-        showSplash(400); // hiển thị nhanh khi trở về foreground
-      }
-      appState.current = next;
-    });
-
-    return () => {
-      clearTimeout(t);
-      sub.remove();
-    };
-  }, []);
+    return () => clearTimeout(t);
+  }, [opacity, splashVisible]);
 
   return (
-    <View style={{ flex: 1 }}>
+    <SafeAreaProvider>
+      <View style={{ flex: 1 }}>
+      <VoiceAssistantProvider>
       <Stack screenOptions={{ headerShown: false }}>
         {/* 1. Màn hình khởi động */}
         <Stack.Screen name="index" />
 
         {/* 2. Các nhóm màn hình (Folder) */}
-        <Stack.Screen name="(auth)" options={{ headerShown: false }} />
-        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-
         {/* 3. Các màn hình lẻ (nằm trực tiếp trong app/) */}
         <Stack.Screen name="chat-detail" />
         <Stack.Screen name="profile" />
-        <Stack.Screen name="settings" />
+        <Stack.Screen name="wearable" />
+        <Stack.Screen name="wearable-pair" options={{ presentation: "modal" }} />
         {/* ...Thêm các tên file khác nếu cần, nhưng Expo Router thường tự động nhận diện... */}
       </Stack>
+      </VoiceAssistantProvider>
 
       {splashVisible && (
         <Animated.View style={[styles.overlay, { opacity }]}>
@@ -77,7 +61,8 @@ export default function RootLayout() {
           </View>
         </Animated.View>
       )}
-    </View>
+      </View>
+    </SafeAreaProvider>
   );
 }
 

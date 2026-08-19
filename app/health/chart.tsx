@@ -28,17 +28,23 @@ export default function HealthChart() {
   const [diaData, setDiaData] = useState<any[]>([]);
   const [pulseData, setPulseData] = useState<any[]>([]);
 
-  // 3. Hàm lấy dữ liệu thật từ Firebase
+  // 3. Hàm lấy dữ liệu thật từ VPS
+  const recordDate = (record: any) => {
+    if (record.measured_at || record.created_at) return new Date(record.measured_at || record.created_at);
+    if (record.createdAt?.seconds) return new Date(record.createdAt.seconds * 1000);
+    return new Date();
+  };
+
   const loadRealData = async () => {
     try {
-      const records = await HealthService.getRecords(timeRange);
-      const sorted = [...records].reverse();
+      const allRecords = await HealthService.ensureDemoRecords(Math.max(timeRange, 30));
+      const threshold = Date.now() - timeRange * 24 * 60 * 60 * 1000;
+      const records = allRecords.filter((record: any) => recordDate(record).getTime() >= threshold);
+      const sorted = [...records].sort((a: any, b: any) => recordDate(a).getTime() - recordDate(b).getTime());
 
       const sys = sorted.map((r: any) => ({
         value: r.sys,
-        label: r.createdAt
-          ? `${new Date(r.createdAt.seconds * 1000).getDate()}/${new Date(r.createdAt.seconds * 1000).getMonth() + 1}`
-          : "",
+        label: `${recordDate(r).getDate()}/${recordDate(r).getMonth() + 1}`,
         dataPointText: r.sys.toString(),
       }));
 
@@ -46,9 +52,7 @@ export default function HealthChart() {
 
       const pulse = sorted.map((r: any) => ({
         value: r.pulse,
-        label: r.createdAt
-          ? `${new Date(r.createdAt.seconds * 1000).getDate()}/${new Date(r.createdAt.seconds * 1000).getMonth() + 1}`
-          : "",
+        label: `${recordDate(r).getDate()}/${recordDate(r).getMonth() + 1}`,
         dataPointText: r.pulse.toString(),
       }));
 

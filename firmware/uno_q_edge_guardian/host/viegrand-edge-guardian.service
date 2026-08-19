@@ -1,0 +1,16 @@
+[Unit]
+Description=VieGrand Edge Guardian (ESP32 BLE to local edge processing)
+After=bluetooth.target
+Wants=bluetooth.target
+
+[Service]
+Type=simple
+User=arduino
+WorkingDirectory=/home/arduino/viegrand-edge-guardian
+EnvironmentFile=-/etc/viegrand-edge-guardian.env
+ExecStart=/home/arduino/viegrand-edge-guardian/.venv/bin/python /home/arduino/viegrand-edge-guardian/main.py
+Restart=always
+RestartSec=4
+
+[Install]
+WantedBy=multi-user.target

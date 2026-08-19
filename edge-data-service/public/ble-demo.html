@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>VieGrand · Theo dõi thiết bị đeo</title>
+    <link rel="stylesheet" href="/styles.css" />
+    <link rel="stylesheet" href="/ble-demo.css" />
+  </head>
+  <body class="demo-body">
+    <main class="demo-main">
+      <header class="demo-header demo-compact-header">
+        <div class="demo-actions">
+          <span id="bleStatus" class="connection offline" aria-live="polite">Chưa kết nối</span>
+          <button id="connectButton" class="ble-button" type="button">Kết nối thiết bị</button>
+        </div>
+      </header>
+
+      <section class="wave-grid">
+        <article class="wave-card raw-wave">
+          <div class="wave-heading">
+            <div><p class="eyebrow">TỪ THIẾT BỊ ĐEO</p><h2>Tín hiệu gốc</h2></div>
+            <span class="wave-pill red">Dao động thực tế</span>
+          </div>
+          <div class="wave-metrics"><div><span>Nhịp tim thiết bị</span><strong id="rawBpm">—</strong><small>bpm</small></div><div><span>Mẫu nhận</span><b id="rawCount">0</b></div></div>
+          <div class="scope raw-scope"><canvas id="rawScope" aria-label="Biểu đồ tín hiệu PPG gốc"></canvas></div>
+          <p class="wave-note">Tín hiệu quang học nhận trực tiếp từ cảm biến, thường còn dao động khi đặt tay chưa yên.</p>
+        </article>
+
+        <article class="wave-card clean-wave">
+          <div class="wave-heading">
+            <div><p class="eyebrow">TÍN HIỆU TRỰC TIẾP</p><h2>Nhịp tim hiện tại</h2></div>
+            <span class="wave-pill cyan">Live data</span>
+          </div>
+          <div class="wave-metrics"><div><span>Nhịp tim hiện tại</span><strong id="cleanBpm">—</strong><small>bpm</small></div><div><span>Trạng thái</span><b id="signalQuality">Đang chờ</b></div></div>
+          <div class="scope clean-scope"><canvas id="cleanScope" aria-label="Biểu đồ tín hiệu PPG đã làm mượt"></canvas></div>
+          <p class="wave-note">Dữ liệu nhận trực tiếp từ cảm biến, không áp dụng bộ lọc chặn giá trị.</p>
+        </article>
+      </section>
+
+      <footer class="demo-footer"><span><i class="footer-dot"></i><span id="motionState">Đang chờ dữ liệu chuyển động</span></span></footer>
+      <section class="acceleration-card" aria-label="Gia tốc thiết bị đeo">
+        <div><p class="eyebrow">CẢM BIẾN GIA TỐC</p><h2>Chuyển động hiện tại</h2></div>
+        <div class="acceleration-table" role="table" aria-label="Dữ liệu gia tốc theo trục">
+          <div role="row"><span role="columnheader">Trục X</span><p><strong id="accelX">—</strong><small>g</small></p></div>
+          <div role="row"><span role="columnheader">Trục Y</span><p><strong id="accelY">—</strong><small>g</small></p></div>
+          <div role="row"><span role="columnheader">Trục Z</span><p><strong id="accelZ">—</strong><small>g</small></p></div>
+        </div>
+      </section>
+    </main>
+    <script type="module" src="/ble-demo.js"></script>
+  </body>
+</html>

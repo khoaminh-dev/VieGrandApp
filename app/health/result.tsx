@@ -6,7 +6,6 @@ import {
   ActivityIndicator,
   Alert,
   Image,
-  SafeAreaView,
   ScrollView,
   StyleSheet,
   Text,
@@ -14,10 +13,12 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { HealthService } from "../../src/services/HealthService";
+import { consumeLatestHealthCapture } from "../../src/services/HealthCaptureStore";
 
 export default function HealthResult() {
-  const { imageUri, base64 } = useLocalSearchParams();
+  const { imageUri } = useLocalSearchParams<{ imageUri?: string | string[] }>();
   const router = useRouter();
   const [loading, setLoading] = useState(true);
 
@@ -31,12 +32,27 @@ export default function HealthResult() {
   // 1. Chạy AI khi vừa vào trang
   useEffect(() => {
     const analyze = async () => {
-      if (!base64) return;
+      const capture = consumeLatestHealthCapture();
+      if (!capture?.base64) {
+        setLoading(false);
+        Alert.alert("Không có ảnh", "Không đọc được dữ liệu ảnh vừa chụp.", [{ text: "Quay lại", onPress: () => router.back() }]);
+        return;
+      }
 
-      const result: any = await HealthService.analyzeImage(base64 as string);
+      let result: any;
+      try {
+        result = await HealthService.analyzeImage(capture.base64);
+      } catch (error: any) {
+        setLoading(false);
+        Alert.alert("Tạm gác tính năng", error?.message || "VPS chưa có API phân tích ảnh.", [
+          { text: "Quay lại", onPress: () => router.back() },
+        ]);
+        return;
+      }
 
       // --- KIỂM TRA HỢP LỆ ---
       if (result && result.isValid === false) {
+        setLoading(false);
         Alert.alert(
           "Ảnh không hợp lệ",
           "AI không tìm thấy máy đo huyết áp trong ảnh. Vui lòng chụp lại rõ nét hơn.",
@@ -60,8 +76,8 @@ export default function HealthResult() {
       }
       setLoading(false);
     };
-    analyze();
-  }, [base64]);
+    void analyze();
+  }, [router]);
 
   // 2. Tự động đánh giá lại mỗi khi người dùng sửa số
   useEffect(() => {
@@ -124,7 +140,7 @@ export default function HealthResult() {
           <View style={{ width: 40 }} />
         </View>
         <Image
-          source={{ uri: imageUri as string }}
+          source={{ uri: Array.isArray(imageUri) ? imageUri[0] : imageUri }}
           style={styles.previewImage}
         />
 

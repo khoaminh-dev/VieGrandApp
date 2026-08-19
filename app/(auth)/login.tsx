@@ -2,8 +2,6 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useRouter } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { signInWithEmailAndPassword } from "firebase/auth";
-import { doc, getDoc } from "firebase/firestore";
 import React, { useState } from "react";
 import {
   ActivityIndicator,
@@ -12,17 +10,17 @@ import {
   ImageBackground,
   KeyboardAvoidingView,
   Platform,
-  SafeAreaView,
   ScrollView,
   StyleSheet,
   Text,
   TouchableOpacity,
   View,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import CustomInput from "../../src/components/Input/CustomInput";
 import PrimaryButton from "../../src/components/PrimaryButton";
-import { auth, db } from "../../src/config/firebase";
 import { Colors } from "../../src/constants/Colors";
+import { supabase } from "../../src/config/supabase";
 
 const bgImage = require("../../assets/images/onboarding_bg.png");
 const logo = require("../../assets/images/logo_viegrand.png");
@@ -52,46 +50,35 @@ export default function LoginScreen() {
 
     setLoading(true); // Bật xoay xoay
     try {
-      // 1. Đăng nhập với Firebase Auth
-      const userCredential = await signInWithEmailAndPassword(
-        auth,
-        email,
+      const { data, error } = await supabase.auth.signInWithPassword({
+        email: email.trim().toLowerCase(),
         password,
-      );
-      const user = userCredential.user;
-      console.log(">>> Auth thành công, UID:", user.uid);
+      });
+      if (error) throw error;
 
-      // 2. Lấy thông tin chi tiết từ Firestore
-      const userDoc = await getDoc(doc(db, "users", user.uid));
-
-      if (userDoc.exists()) {
-        const userData = userDoc.data();
-        console.log(">>> Dữ liệu User:", userData);
-
-        // 3. Lưu vào máy
-        await AsyncStorage.setItem("isLoggedIn", "true");
-        await AsyncStorage.setItem("userRole", userData.role || "elder");
-        await AsyncStorage.setItem("userName", userData.name || "Người dùng");
-        await AsyncStorage.setItem("userEmail", email);
-
-        // 4. Phân luồng trang chủ
-        if (userData.role === "relative") {
-          router.replace("/(relative-tabs)");
-        } else {
-          router.replace("/(tabs)");
-        }
-      } else {
-        notify("Lỗi", "Tài khoản tồn tại nhưng không có dữ liệu hồ sơ.");
+      const user = data.user;
+      if (user) {
+        void supabase.from("profiles").upsert({
+          id: user.id,
+          full_name: user.user_metadata?.full_name || email.trim().split("@")[0],
+          email: user.email,
+        });
       }
-    } catch (error: any) {
-      console.error(">>> Lỗi Firebase:", error.code, error.message);
-      let errorMsg = "Kiểm tra lại email hoặc mật khẩu.";
-      if (error.code === "auth/network-request-failed")
-        errorMsg = "Lỗi kết nối mạng.";
-      if (error.code === "auth/user-not-found")
-        errorMsg = "Tài khoản không tồn tại.";
+      void AsyncStorage.multiSet([
+        ["isLoggedIn", "true"],
+        ["userRole", user?.user_metadata?.role || "user"],
+        [
+          "userName",
+          user?.user_metadata?.full_name || email.trim().split("@")[0],
+        ],
+        ["userEmail", user?.email || email.trim().toLowerCase()],
+      ]);
 
-      notify("Đăng nhập thất bại", errorMsg);
+        router.replace((user?.user_metadata?.app_mode === "elder" ? "/(elder-tabs)" : "/(relative-tabs)") as any);
+    } catch (error: any) {
+      await supabase.auth.signOut();
+      console.error(">>> Lỗi Supabase:", error.message);
+      notify("Đăng nhập thất bại", "Kiểm tra lại email, mật khẩu hoặc kết nối.");
     } finally {
       setLoading(false); // Tắt xoay xoay
     }

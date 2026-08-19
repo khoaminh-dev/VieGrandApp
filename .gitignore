@@ -34,6 +34,7 @@ yarn-error.*
 .env
 .env.*
 .env*.local
+!.env.example
 
 # typescript
 *.tsbuildinfo
@@ -44,5 +45,19 @@ app-example
 /ios
 /android
 
-# Firebase sensitive files
-VieGrand-Server/serviceAccountKey.json
+# Local Codex/Expo verification artifacts
+/.codex-*
+/.expo-pairing-smoke/
+/.tmp-template/
+/.uno-q-main.remote.py
+/ble_*.png
+/viegrand_*_check*.png
+/viegrand_voice_agent.png
+**/__pycache__/
+*.pyc
+
+# Local agent access guide and SSH keys (never commit)
+agent-guildline/
+
+# Local verification export (generated, never commit)
+/.tmp-web-export/

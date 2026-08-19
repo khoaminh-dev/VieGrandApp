@@ -163,7 +163,17 @@ export default function StrokeRisk() {
         </View>
 
         {/* Nút hành động */}
-        <TouchableOpacity style={styles.actionBtn}>
+        <TouchableOpacity
+          style={styles.actionBtn}
+          onPress={async () => {
+            try {
+              await StrokeRiskService.saveProfile(profile);
+              alert("Đã lưu hồ sơ nguy cơ trên VPS.");
+            } catch (error: any) {
+              alert(error?.message || "Không thể lưu hồ sơ nguy cơ.");
+            }
+          }}
+        >
           <Ionicons name="calendar" size={24} color="white" />
           <Text style={styles.actionBtnText}>Đặt lịch khám ngay</Text>
         </TouchableOpacity>

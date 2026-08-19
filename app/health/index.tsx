@@ -1,7 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
-import { useRouter } from "expo-router";
-import React, { useState } from "react";
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   StyleSheet,
@@ -10,12 +10,15 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { setLatestHealthCapture } from "../../src/services/HealthCaptureStore";
 
-export default function HealthMain() {
+export function HealthMain() {
   const router = useRouter();
+  const { voiceCapture } = useLocalSearchParams<{ voiceCapture?: string }>();
   const [loading, setLoading] = useState(false);
+  const autoCaptureStartedRef = useRef(false);
 
-  const takePhoto = async () => {
+  const takePhoto = useCallback(async () => {
     const { status } = await ImagePicker.requestCameraPermissionsAsync();
     if (status !== "granted") {
       alert("Cần quyền truy cập camera để chụp ảnh");
@@ -28,17 +31,17 @@ export default function HealthMain() {
       base64: true,
     });
 
-    if (!result.canceled && result.assets[0].base64) {
+    if (!result.canceled && result.assets[0]?.base64) {
+      setLatestHealthCapture({ imageUri: result.assets[0].uri, base64: result.assets[0].base64 });
       setLoading(true);
       router.push({
         pathname: "/health/result",
         params: {
           imageUri: result.assets[0].uri,
-          base64: result.assets[0].base64,
         },
       });
     }
-  };
+  }, [router]);
 
   const pickImage = async () => {
     let result = await ImagePicker.launchImageLibraryAsync({
@@ -48,17 +51,27 @@ export default function HealthMain() {
       base64: true,
     });
 
-    if (!result.canceled && result.assets[0].base64) {
+    if (!result.canceled && result.assets[0]?.base64) {
+      setLatestHealthCapture({ imageUri: result.assets[0].uri, base64: result.assets[0].base64 });
       setLoading(true);
       router.push({
         pathname: "/health/result",
         params: {
           imageUri: result.assets[0].uri,
-          base64: result.assets[0].base64,
         },
       });
     }
   };
+
+  useFocusEffect(useCallback(() => {
+    setLoading(false);
+  }, []));
+
+  useEffect(() => {
+    if (voiceCapture !== "camera" || autoCaptureStartedRef.current) return;
+    autoCaptureStartedRef.current = true;
+    void takePhoto();
+  }, [takePhoto, voiceCapture]);
 
   return (
     <SafeAreaView style={styles.container}>
@@ -129,6 +142,8 @@ export default function HealthMain() {
     </SafeAreaView>
   );
 }
+
+export default HealthMain;
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: "white", paddingHorizontal: 20 },

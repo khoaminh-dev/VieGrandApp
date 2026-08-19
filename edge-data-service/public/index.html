@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>VieGrand Edge Guardian</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <main>
+      <header>
+        <div>
+          <p class="eyebrow">VIEGRAND EDGE GUARDIAN</p>
+          <h1>Dữ liệu sạch trước khi lên cloud</h1>
+          <p class="subtitle">UNO Q lọc tín hiệu tại nhà. VPS chỉ nhận nhịp tim và hoạt động đã được làm sạch.</p>
+        </div>
+        <a class="demo-link" href="/ble-demo.html">Mở demo Bluetooth trực tiếp</a>
+      </header>
+
+      <section class="setup-card">
+        <label>Thiết bị <input id="deviceId" value="elder-demo-01" maxlength="80" /></label>
+        <label>Viewer key <input id="viewerKey" type="password" placeholder="Nhập key từ cấu hình VPS" /></label>
+        <button id="connect">Kết nối dữ liệu đã lọc</button>
+        <p>Raw panel chỉ có trên dashboard cục bộ của UNO Q. Nó không được gửi tới VPS.</p>
+      </section>
+
+      <section class="grid">
+        <article class="panel raw">
+          <div class="panel-heading"><div><p class="eyebrow">TẠI UNO Q · LOCAL ONLY</p><h2>Tín hiệu thô</h2></div><span class="pill private">Không upload</span></div>
+          <div class="metric"><span>Nhịp tim trước lọc</span><strong id="rawBpm">—</strong><small>bpm</small></div>
+          <canvas id="rawChart" width="700" height="210"></canvas>
+          <dl><div><dt>Mẫu/giây</dt><dd id="rawSamples">—</dd></div><div><dt>Bị loại</dt><dd id="rawRejected">—</dd></div><div><dt>Trạng thái</dt><dd id="rawStatus">Chỉ có khi mở trang từ UNO Q</dd></div></dl>
+        </article>
+
+        <article class="panel clean">
+          <div class="panel-heading"><div><p class="eyebrow">DATA.VIEGRAND.SITE · VPS</p><h2>Telemetry đã lọc</h2></div><span class="pill secure">Được gửi</span></div>
+          <div class="metric"><span>Nhịp tim ổn định</span><strong id="cleanBpm">—</strong><small>bpm</small></div>
+          <canvas id="cleanChart" width="700" height="210"></canvas>
+          <dl><div><dt>Chất lượng tín hiệu</dt><dd id="quality">—</dd></div><div><dt>Hoạt động</dt><dd id="activity">—</dd></div><div><dt>Cập nhật</dt><dd id="updatedAt">—</dd></div></dl>
+        </article>
+      </section>
+      <footer>Không có ảnh camera, IR thô hoặc waveform được lưu trên cloud.</footer>
+    </main>
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>

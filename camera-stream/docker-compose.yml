@@ -1,0 +1,57 @@
+services:
+  mediamtx:
+    image: bluenviron/mediamtx:1.15.0
+    restart: unless-stopped
+    volumes:
+      - ./mediamtx.yml:/mediamtx.yml:ro
+    expose:
+      - "8888"
+      - "8554"
+    networks:
+      - proxy
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=proxy
+      - traefik.http.routers.viegrand-camera.rule=Host(`camera.viegrand.site`)
+      - traefik.http.routers.viegrand-camera.entrypoints=websecure
+      - traefik.http.routers.viegrand-camera.tls=true
+      - traefik.http.services.viegrand-camera.loadbalancer.server.port=8888
+
+  camera-file-player:
+    image: jrottenberg/ffmpeg:6.1-ubuntu
+    restart: unless-stopped
+    depends_on:
+      - mediamtx
+    volumes:
+      - ./videos:/videos:ro
+    command:
+      - -hide_banner
+      - -loglevel
+      - warning
+      - -re
+      - -stream_loop
+      - "-1"
+      - -i
+      - /videos/camera-01.mp4
+      - -an
+      - -c:v
+      - libx264
+      - -preset
+      - veryfast
+      - -tune
+      - zerolatency
+      - -pix_fmt
+      - yuv420p
+      - -r
+      - "25"
+      - -b:v
+      - 1800k
+      - -f
+      - rtsp
+      - rtsp://mediamtx:8554/home
+    networks:
+      - proxy
+
+networks:
+  proxy:
+    external: true

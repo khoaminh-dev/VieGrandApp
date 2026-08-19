@@ -1,65 +1,117 @@
-// src/services/VoiceService.ts
+import { supabase } from "../config/supabase";
 
-// API key được lấy từ file .env (EXPO_PUBLIC_ prefix bắt buộc cho Expo)
-const GROQ_API_KEY = process.env.EXPO_PUBLIC_GROQ_API_KEY || "";
+const VOICE_WS_URL = (process.env.EXPO_PUBLIC_VPS_VOICE_WS_URL || "wss://chat.viegrand.site/voice").replace(/\/$/, "");
+
+export type VoiceActionName = "navigate" | "go_back" | "health_summary" | "stroke_summary" | "safety_checkin" | "reminders_list" | "medicines_list" | "medicine_log" | "chat_contacts_list" | "chat_open" | "chat_send" | "emergency_trigger" | "emergency_call" | "profile_update";
+export type VoiceDestination = "home" | "health" | "health_chart" | "health_capture" | "chat" | "reminders" | "safety_checkin" | "stroke_risk" | "medicines" | "contacts" | "settings" | "profile" | "security";
+
+export interface VoiceAction {
+  id: string;
+  name: VoiceActionName;
+  destination?: VoiceDestination;
+  parameters: Record<string, unknown>;
+  requiresConfirmation: boolean;
+}
+
+export type VoiceAgentResponse =
+  | { type: "ACTION"; action: VoiceAction; message: string }
+  | { type: "CHAT"; content: string };
+
+const AVAILABLE_ACTIONS = [
+  "navigate_home", "navigate_health", "navigate_health_chart", "navigate_health_capture", "navigate_chat",
+  "navigate_reminders", "navigate_safety_checkin", "navigate_stroke_risk", "navigate_medicines",
+  "navigate_contacts", "navigate_settings", "navigate_profile", "navigate_security",
+  "go_back", "health_summary", "stroke_summary", "safety_checkin", "reminders_list", "medicines_list",
+  "medicine_log", "chat_contacts_list", "chat_open", "chat_send", "emergency_trigger", "emergency_call", "profile_update",
+];
+
+function makeSessionId() {
+  return `app-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+function localFallback(text: string): VoiceAction | null {
+  const normalized = text.toLowerCase();
+  const destination: VoiceDestination | null = normalized.includes("biểu đồ") ? "health_chart"
+    : normalized.includes("sức khỏe") || normalized.includes("huyết áp") || normalized.includes("nhịp tim") ? "health"
+      : normalized.includes("tin nhắn") || normalized.includes("chat") ? "chat"
+        : normalized.includes("nhắc nhở") ? "reminders"
+          : normalized.includes("điểm danh") ? "safety_checkin"
+            : normalized.includes("nguy cơ") ? "stroke_risk"
+              : normalized.includes("thuốc") ? "medicines"
+                : normalized.includes("cài đặt") ? "settings"
+                  : normalized.includes("hồ sơ") ? "profile"
+                    : normalized.includes("khẩn cấp") || normalized.includes("liên hệ") ? "contacts"
+                      : normalized.includes("trang chủ") || normalized === "home" ? "home" : null;
+  return destination ? { id: `local-${Date.now()}`, name: "navigate", destination, parameters: {}, requiresConfirmation: false } : null;
+}
+
+function isVoiceAction(value: any): value is VoiceAction {
+  return Boolean(value && typeof value.id === "string" && typeof value.name === "string" && typeof value.parameters === "object");
+}
 
 export const VoiceService = {
-  // PHÂN TÍCH Ý ĐỊNH & TRẢ LỜI (AI BRAIN)
-  // Nhận text từ STT on-device, gửi lên Groq Llama để phân tích ý định
-  processUserRequest: async (text: string) => {
-    try {
-      const response = await fetch(
-        "https://api.groq.com/openai/v1/chat/completions",
-        {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${GROQ_API_KEY}`,
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            model: "llama-3.1-8b-instant",
-            messages: [
-              {
-                role: "system",
-                content: `Bạn là 'VieGrand' - Trợ lý ảo/Nhân viên hỗ trợ chăm sóc sức khỏe. 
-              CÁ TÍNH: Lễ phép, ân cần, chuyên nghiệp. 
-              XƯNG HÔ: Tự xưng là 'cháu', gọi người dùng là 'bác/ông/bà'.
-              LƯU Ý QUAN TRỌNG: Bạn là nhân viên hỗ trợ, KHÔNG PHẢI con cháu trong gia đình của người dùng.
-              
-              QUY TẮC XỬ LÝ (ƯU TIÊN THEO THỨ TỰ):
-              1. Nếu câu nói chứa hàm ý muốn MỞ, XEM, VÀO hoặc nhắc đến các chức năng sau, bạn BẮT BUỘC trả về JSON { "type": "ACTION" }:
-                 - 'tin nhắn', 'nhắn tin', 'tuyên nhắn', 'tình nhắn' -> content: "NAV_CHAT", message: "Dạ, cháu mở tin nhắn ngay ạ"
-                 - 'sức khỏe', 'huyết áp', 'nhịp tim', 'so quiet', 'xức khoẻ' -> content: "NAV_HEALTH", message: "Dạ, cháu mở phần kiểm tra sức khỏe ạ"
-                 - 'cài đặt', 'thiết lập', 'cài đá', 'cái đà', 'cái đéo', 'cái đặc' -> content: "NAV_SETTINGS", message: "Dạ, cháu vào phần cài đặt cho bác đây ạ"
-                 - 'trang chủ', 'màn hình chính', 'về nhà', 'vậy nha', 'vợ nhà' -> content: "NAV_HOME", message: "Dạ, cháu đưa bác về màn hình chính ạ"
-                 - 'thời tiết', 'nắng mưa', 'thời tít' -> content: "ACTION_WEATHER", message: "Dạ, bác xem thời tiết ở đây nhé"
-                 - 'quay lại', 'trở lại', 'why lai', 'uầy vời' -> content: "GO_BACK", message: "Dạ, cháu quay lại màn hình trước ạ"
-                 - 'cứu giúp', 'cấp cứu', 'khẩn cấp', 'sos' -> content: "ACTION_SOS", message: "DẠ, CHÁU ĐANG GỌI CỨU TRỢ KHẨN CẤP ĐÂY Ạ!"
+  availableActions: AVAILABLE_ACTIONS,
+  processUserRequest: async (text: string): Promise<VoiceAgentResponse> => {
+    const { data } = await supabase.auth.getSession();
+    const sessionId = makeSessionId();
+    const token = data.session?.access_token;
 
-              2. NẾU LÀ CÂU TRÒ CHUYỆN/TÂM SỰ (Không thuộc các chức năng trên):
-                 - Phải nhận diện được đối tượng người dùng nhắc đến là 'con/cháu của họ' chứ không phải bạn.
-                 - Trả về JSON { "type": "CHAT", "content": "Câu trả lời an ủi, đóng vai nhân viên chăm sóc", "message": "" }
-                 - Ví dụ: "Cháu ơi bà buồn quá" -> "Dạ bà ơi, bác nhân viên VieGrand đây ạ. Bà có chuyện gì buồn kể cháu nghe, hoặc bà muốn cháu mở tin nhắn để bà nói chuyện với con cháu cho vui không ạ?"
+    return new Promise<VoiceAgentResponse>((resolve) => {
+      const socket = new WebSocket(VOICE_WS_URL);
+      let settled = false;
+      let proposedAction: VoiceAction | null = null;
+      let sessionStarted = false;
+      let userTextSent = false;
+      const fallbackAction = localFallback(text);
+      const timeout = setTimeout(() => finish(new Error("Voice backend timeout.")), 30_000);
 
-              CHỈ TRẢ VỀ JSON ĐÚNG CẤU TRÚC.`,
-              },
-              { role: "user", content: text },
-            ],
-            temperature: 0,
-            response_format: { type: "json_object" },
-          }),
-        },
-      );
-
-      const data = await response.json();
-      return JSON.parse(data.choices[0].message.content);
-    } catch (e) {
-      return {
-        type: "CHAT",
-        content:
-          "Dạ cháu là trợ lý VieGrand, cháu chưa nghe rõ, bác nói lại giúp cháu nhé.",
-        message: "",
+      const finish = (error?: Error, response?: VoiceAgentResponse) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timeout);
+        try {
+          socket.send(JSON.stringify({ type: "session.end", sessionId }));
+          socket.close();
+        } catch {
+          // Socket may already be closed.
+        }
+        if (error && fallbackAction) resolve({ type: "ACTION", action: fallbackAction, message: "Dạ, cháu đã mở chức năng bác vừa yêu cầu." });
+        else if (error) resolve({ type: "CHAT", content: "Dạ, hiện máy chủ AI đang bận. Bác thử nói lại sau một chút nhé." });
+        else resolve(response!);
       };
-    }
+
+      const sendUserText = () => {
+        if (userTextSent) return;
+        userTextSent = true;
+        socket.send(JSON.stringify({ type: "user.text", sessionId, text, context: { availableActions: AVAILABLE_ACTIONS, locale: "vi-VN", accessibilityMode: "elder" } }));
+      };
+
+      socket.onopen = () => {
+        socket.send(JSON.stringify({ type: "session.start", sessionId, language: "vi", ...(token ? { authToken: token } : {}), context: { availableActions: AVAILABLE_ACTIONS } }));
+      };
+
+      socket.onmessage = (event) => {
+        try {
+          const message = JSON.parse(String(event.data));
+          if (message.type === "session.started" || (message.type === "state" && (message.state === "idle" || message.state === "started") && !sessionStarted)) {
+            sessionStarted = true;
+            sendUserText();
+          }
+          if (message.type === "assistant.action.proposed" && isVoiceAction(message.action)) proposedAction = message.action;
+          if (message.type === "assistant.text.done") {
+            const content = String(message.text || "").trim();
+            if (!content) return finish(new Error("Voice backend returned an empty response."));
+            if (proposedAction) finish(undefined, { type: "ACTION", action: proposedAction, message: content });
+            else finish(undefined, { type: "CHAT", content });
+          }
+          if (message.type === "state" && message.state === "error") finish(new Error(message.message || "Voice backend error."));
+          if (message.type === "error") finish(new Error(message.message || "Voice backend error."));
+        } catch {
+          finish(new Error("Invalid response from voice backend."));
+        }
+      };
+      socket.onerror = () => finish(new Error("Không thể kết nối voice backend VPS."));
+      socket.onclose = () => { if (!settled) finish(new Error("Voice backend đã đóng kết nối.")); };
+    });
   },
 };

@@ -1,0 +1,29 @@
+services:
+  viegrand-edge-data:
+    image: viegrand-edge-data:1.0.0
+    container_name: viegrand-edge-data
+    restart: unless-stopped
+    env_file:
+      - C:/viegrand/envs/viegrand-edge-data.env
+    volumes:
+      - C:/viegrand/edge-data-store:/data
+    networks:
+      - proxy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8092/health').then((r)=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=proxy"
+      - "traefik.http.routers.viegrand-edge-data.rule=Host(`data.viegrand.site`)"
+      - "traefik.http.routers.viegrand-edge-data.entrypoints=websecure"
+      - "traefik.http.routers.viegrand-edge-data.tls=true"
+      - "traefik.http.routers.viegrand-edge-data.tls.certresolver=letsencrypt"
+      - "traefik.http.services.viegrand-edge-data.loadbalancer.server.port=8092"
+
+networks:
+  proxy:
+    external: true

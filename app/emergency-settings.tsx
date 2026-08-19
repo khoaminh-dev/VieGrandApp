@@ -1,25 +1,37 @@
 // app/emergency-settings.tsx
 import { Ionicons } from "@expo/vector-icons";
-import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useRouter } from "expo-router";
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
     KeyboardAvoidingView,
     Platform,
-    SafeAreaView,
     ScrollView,
     StyleSheet,
     Text,
     TextInput,
     TouchableOpacity,
     View,
+    Alert,
+    Linking,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import CustomAlert from "../src/components/CustomAlert";
+import { VpsAppService } from "../src/services/VpsAppService";
 
 export default function EmergencySettings() {
   const router = useRouter();
   const [contactName, setContactName] = useState("Số khẩn cấp");
   const [phoneNumber, setPhoneNumber] = useState("");
+
+  useEffect(() => {
+    VpsAppService.emergency.list().then((contacts) => {
+      const first = contacts[0];
+      if (first) {
+        setContactName(first.name);
+        setPhoneNumber(first.phone);
+      }
+    }).catch(() => undefined);
+  }, []);
 
   // 1. Quản lý trạng thái Alert
   const [alertConfig, setAlertConfig] = useState({
@@ -48,8 +60,7 @@ export default function EmergencySettings() {
     }
 
     try {
-      await AsyncStorage.setItem("emergency_name", contactName);
-      await AsyncStorage.setItem("emergency_phone", phoneNumber);
+      await VpsAppService.emergency.save({ name: contactName.trim(), phone: phoneNumber.trim(), relation: "emergency", priority: 1 });
 
       showAlert(
         "success",
@@ -62,6 +73,30 @@ export default function EmergencySettings() {
         "Lỗi hệ thống",
         "Không thể lưu dữ liệu vào bộ nhớ. Vui lòng thử lại.",
       );
+    }
+  };
+
+  const handleEmergency = async () => {
+    try {
+      await VpsAppService.emergency.trigger("Người dùng yêu cầu hỗ trợ khẩn cấp");
+      Alert.alert("Đã gửi cảnh báo", "Sự kiện khẩn cấp đã được ghi nhận trên VPS.");
+    } catch (error: any) {
+      Alert.alert("Không thể gửi", error?.message || "Vui lòng thử lại.");
+    }
+  };
+
+  const handleTestCall = async () => {
+    const phone = phoneNumber.trim();
+    if (!phone) {
+      Alert.alert("Chưa có số điện thoại", "Hãy lưu số liên hệ khẩn cấp trước.");
+      return;
+    }
+    try {
+      const supported = await Linking.canOpenURL(`tel:${phone}`);
+      if (!supported) throw new Error("Thiết bị không hỗ trợ gọi điện.");
+      await Linking.openURL(`tel:${phone}`);
+    } catch (error: any) {
+      Alert.alert("Không thể gọi", error?.message || "Vui lòng kiểm tra số điện thoại.");
     }
   };
 
@@ -129,7 +164,7 @@ export default function EmergencySettings() {
           {/* THỬ NGHIỆM CARD */}
           <View style={styles.card}>
             <Text style={styles.cardTitle}>Thử nghiệm</Text>
-            <TouchableOpacity style={styles.testBtn} activeOpacity={0.8}>
+            <TouchableOpacity style={styles.testBtn} activeOpacity={0.8} onPress={handleTestCall}>
               <Ionicons name="call" size={20} color="white" />
               <Text style={styles.testBtnText}>Thử gọi</Text>
             </TouchableOpacity>
@@ -144,7 +179,7 @@ export default function EmergencySettings() {
           <View style={styles.card}>
             <Text style={styles.cardTitle}>Lưu ý:</Text>
             <Text style={styles.noteLine}>
-              • Số khẩn cấp sẽ được sử dụng khi nhấn nút "Gọi khẩn cấp" trên màn
+              • Số khẩn cấp sẽ được sử dụng khi nhấn nút &quot;Gọi khẩn cấp&quot; trên màn
               hình chính
             </Text>
             <Text style={styles.noteLine}>
@@ -166,6 +201,10 @@ export default function EmergencySettings() {
             <Text style={styles.saveBtnText}>Lưu cài đặt</Text>
           </TouchableOpacity>
           {/* 2. ĐẶT COMPONENT ALERT Ở ĐÂY */}
+          <TouchableOpacity style={styles.emergencyBtn} onPress={handleEmergency} activeOpacity={0.8}>
+            <Ionicons name="warning" size={20} color="white" />
+            <Text style={styles.saveBtnText}>Gửi cảnh báo khẩn cấp</Text>
+          </TouchableOpacity>
           <CustomAlert
             visible={alertConfig.visible}
             type={alertConfig.type}
@@ -299,6 +338,7 @@ const styles = StyleSheet.create({
     marginBottom: 20,
   },
   saveBtnText: { color: "white", fontSize: 18, fontWeight: "bold" },
+  emergencyBtn: { backgroundColor: "#dc2626", height: 55, borderRadius: 12, alignItems: "center", justifyContent: "center", elevation: 3, marginBottom: 20, flexDirection: "row", gap: 8 },
 
   // --- TAB BAR STYLES (COPIED FROM FIXED LAYOUT) ---
   tabBarContainer: { position: "absolute", bottom: 25, left: 20, right: 20 },

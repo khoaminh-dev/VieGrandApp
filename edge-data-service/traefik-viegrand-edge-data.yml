@@ -1,0 +1,15 @@
+http:
+  routers:
+    viegrand-edge-data:
+      rule: "Host(`data.viegrand.site`)"
+      entryPoints:
+        - websecure
+      service: viegrand-edge-data
+      tls:
+        certResolver: letsencrypt
+
+  services:
+    viegrand-edge-data:
+      loadBalancer:
+        servers:
+          - url: "http://viegrand-edge-data:8092"

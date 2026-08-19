@@ -3,7 +3,6 @@ import { Ionicons } from "@expo/vector-icons";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as ImagePicker from "expo-image-picker";
 import { useRouter } from "expo-router";
-import { doc, getDoc, updateDoc } from "firebase/firestore";
 import React, { useEffect, useState } from "react";
 import {
   ActivityIndicator,
@@ -17,7 +16,9 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { auth, db } from "../src/config/firebase";
+import { supabase } from "../src/config/supabase";
+import { VpsAdminService } from "../src/services/VpsAdminService";
+import { VpsAppService } from "../src/services/VpsAppService";
 
 export default function ProfileScreen() {
   const router = useRouter();
@@ -25,7 +26,7 @@ export default function ProfileScreen() {
   const [loading, setLoading] = useState(true);
   const [userRole, setUserRole] = useState("");
 
-  // 1. Khởi tạo State rỗng để chờ dữ liệu từ Firebase
+  // 1. Khởi tạo state rỗng để chờ dữ liệu từ VPS
   const [profile, setProfile] = useState({
     name: "",
     email: "",
@@ -51,21 +52,66 @@ export default function ProfileScreen() {
     avatarUrl: "",
   });
 
-  // 2. Hàm lấy dữ liệu thật từ Firebase
+  // 2. Hàm lấy dữ liệu thật từ VPS
   useEffect(() => {
     const fetchUserData = async () => {
       try {
-        const user = auth.currentUser;
         const savedRole = await AsyncStorage.getItem("userRole");
-        setUserRole(savedRole || "elder");
-
-        if (user) {
-          const userDoc = await getDoc(doc(db, "users", user.uid));
-          if (userDoc.exists()) {
-            const data = userDoc.data();
-            // Gộp dữ liệu mặc định với dữ liệu từ DB
-            setProfile((prev) => ({ ...prev, ...data }));
-          }
+        setUserRole(savedRole || "user");
+        try {
+          const me = await VpsAdminService.getMe();
+          const data = me.profile || {};
+          setProfile((prev) => ({
+            ...prev,
+            name: data.full_name || data.name || "",
+            email: data.email || "",
+            phone: data.phone_number || data.phone || "",
+            age: data.age == null ? "" : String(data.age),
+            gender: data.gender || "",
+            address: data.address || "",
+            bloodType: data.blood_type || data.bloodType || "",
+            allergy: data.allergy || "",
+            chronicDisease: data.chronic_disease || data.chronicDisease || "",
+            hypertension: data.hypertension || "",
+            heartDisease: data.heart_disease || data.heartDisease || "",
+            stroke: data.stroke || "",
+            maritalStatus: data.marital_status || data.maritalStatus || "",
+            jobType: data.job_type || data.jobType || "",
+            residence: data.residence || "",
+            glucose: data.glucose == null ? "" : String(data.glucose),
+            bmi: data.bmi == null ? "" : String(data.bmi),
+            smoking: data.smoking || "",
+            avatarUrl: data.avatar_url || "",
+            role: me.role || savedRole || "user",
+            status: data.is_active === false ? "inactive" : "active",
+          }));
+        } catch {
+          const { data } = await supabase.auth.getUser();
+          const user = data.user;
+          const appProfile: any = await VpsAppService.profile.get().catch(() => null);
+          setProfile((prev) => ({
+            ...prev,
+            name: appProfile?.full_name || user?.user_metadata?.full_name || user?.email?.split("@")[0] || "",
+            email: appProfile?.email || user?.email || "",
+            phone: appProfile?.phone_number || "",
+            avatarUrl: appProfile?.avatar_url || "",
+            age: appProfile?.age == null ? "" : String(appProfile.age),
+            gender: appProfile?.gender || "",
+            address: appProfile?.address || "",
+            bloodType: appProfile?.blood_type || "",
+            allergy: appProfile?.allergy || "",
+            chronicDisease: appProfile?.chronic_disease || "",
+            hypertension: appProfile?.hypertension || "",
+            heartDisease: appProfile?.heart_disease || "",
+            stroke: appProfile?.stroke || "",
+            maritalStatus: appProfile?.marital_status || "",
+            jobType: appProfile?.job_type || "",
+            residence: appProfile?.residence || "",
+            glucose: appProfile?.glucose == null ? "" : String(appProfile.glucose),
+            bmi: appProfile?.bmi == null ? "" : String(appProfile.bmi),
+            smoking: appProfile?.smoking || "",
+            role: user?.user_metadata?.role || savedRole || "user",
+          }));
         }
       } catch (error) {
         console.error("Lỗi lấy thông tin:", error);
@@ -92,21 +138,41 @@ export default function ProfileScreen() {
     if (!result.canceled && result.assets[0].base64) {
       const avatarBase64 = `data:image/jpeg;base64,${result.assets[0].base64}`;
       setProfile({ ...profile, avatarUrl: avatarBase64 });
+      try {
+        await VpsAppService.profile.update({ avatar_url: avatarBase64 });
+      } catch (error: any) {
+        Alert.alert("Không thể lưu ảnh", error?.message || "Vui lòng thử lại.");
+      }
     }
   };
 
-  // 3. Hàm Lưu dữ liệu lên Firebase
   const handleSave = async () => {
     setLoading(true);
     try {
-      const user = auth.currentUser;
-      if (user) {
-        await updateDoc(doc(db, "users", user.uid), profile);
-        setIsEditing(false);
-        Alert.alert("Thành công", "Thông tin hồ sơ đã được cập nhật.");
-      }
-    } catch (error) {
-      Alert.alert("Lỗi", "Không thể lưu dữ liệu.");
+      const saved: any = await VpsAppService.profile.update({
+        full_name: profile.name,
+        phone_number: profile.phone,
+        age: profile.age ? Number(profile.age) : null,
+        gender: profile.gender || null,
+        address: profile.address || null,
+        blood_type: profile.bloodType || null,
+        allergy: profile.allergy || null,
+        chronic_disease: profile.chronicDisease || null,
+        hypertension: profile.hypertension || null,
+        heart_disease: profile.heartDisease || null,
+        stroke: profile.stroke || null,
+        marital_status: profile.maritalStatus || null,
+        job_type: profile.jobType || null,
+        residence: profile.residence || null,
+        glucose: profile.glucose ? Number(profile.glucose) : null,
+        bmi: profile.bmi ? Number(profile.bmi) : null,
+        smoking: profile.smoking || null,
+      });
+      setProfile((prev) => ({ ...prev, name: saved.full_name || prev.name, phone: saved.phone_number || prev.phone }));
+      Alert.alert("Đã lưu", "Thông tin hồ sơ đã được cập nhật trên VPS.");
+      setIsEditing(false);
+    } catch (error: any) {
+      Alert.alert("Lỗi", error?.message || "Không thể lưu dữ liệu.");
     } finally {
       setLoading(false);
     }
@@ -191,11 +257,6 @@ export default function ProfileScreen() {
             onUpdate={updateField}
           />
           <InfoRow
-            label="SĐT người thân"
-            value={profile.relativePhone}
-            field="relativePhone"
-            isEditing={isEditing}
-            onUpdate={updateField}
           />
           <InfoRow
             label="Tuổi"
@@ -349,7 +410,7 @@ export default function ProfileScreen() {
             <TouchableOpacity
               onPress={() =>
                 router.replace(
-                  userRole === "relative" ? "/(relative-tabs)" : "/(tabs)",
+                  userRole === "elder" ? "/(tabs)" : "/(relative-tabs)",
                 )
               }
             >
@@ -360,9 +421,9 @@ export default function ProfileScreen() {
             <TouchableOpacity
               onPress={() =>
                 router.replace(
-                  userRole === "relative"
-                    ? "/(relative-tabs)/chat"
-                    : "/(tabs)/chat",
+                  userRole === "elder"
+                    ? "/(tabs)/chat"
+                    : "/(relative-tabs)/chat",
                 )
               }
             >

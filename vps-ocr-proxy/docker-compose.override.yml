@@ -1,0 +1,31 @@
+services:
+  viegrand-ocr-proxy:
+    build:
+      context: C:/sankit/apps/viegrand-ocr-proxy
+    container_name: viegrand-ocr-proxy
+    restart: unless-stopped
+    env_file:
+      - C:/sankit/envs/viegrand-ocr-proxy.env
+    networks:
+      - proxy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8090/health').then((r)=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=proxy"
+      - "traefik.http.routers.viegrand-ocr.rule=Host(`admin.viegrand.site`) && PathPrefix(`/api/ocr`)"
+      - "traefik.http.routers.viegrand-ocr.priority=100"
+      - "traefik.http.routers.viegrand-ocr.entrypoints=websecure"
+      - "traefik.http.routers.viegrand-ocr.tls=true"
+      - "traefik.http.routers.viegrand-ocr.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.viegrand-ocr.middlewares=viegrand-ocr-strip-api"
+      - "traefik.http.middlewares.viegrand-ocr-strip-api.stripprefix.prefixes=/api"
+      - "traefik.http.services.viegrand-ocr.loadbalancer.server.port=8090"
+
+networks:
+  proxy:
+    external: true

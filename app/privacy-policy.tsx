@@ -2,13 +2,13 @@ import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import React from "react";
 import {
-    SafeAreaView,
     ScrollView,
     StyleSheet,
     Text,
     TouchableOpacity,
     View,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 
 export default function PrivacyPolicyScreen() {
   const router = useRouter();
@@ -37,7 +37,7 @@ export default function PrivacyPolicyScreen() {
         <View style={styles.contentCard}>
           <Text style={styles.sectionTitle}>1. Giới thiệu</Text>
           <Text style={styles.paragraph}>
-            VieGrand ("chúng tôi", "của chúng tôi", hoặc "công ty") cam kết bảo
+            VieGrand (&quot;chúng tôi&quot;, &quot;của chúng tôi&quot;, hoặc &quot;công ty&quot;) cam kết bảo
             vệ quyền riêng tư của bạn. Chính sách bảo mật này giải thích cách
             chúng tôi thu thập, sử dụng và bảo vệ thông tin cá nhân của bạn khi
             bạn sử dụng ứng dụng VieGrand.

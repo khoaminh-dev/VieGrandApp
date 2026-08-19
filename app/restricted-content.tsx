@@ -6,7 +6,6 @@ import React, { useEffect, useState } from "react";
 import {
     KeyboardAvoidingView,
     Platform,
-    SafeAreaView,
     ScrollView,
     StyleSheet,
     Text,
@@ -14,6 +13,7 @@ import {
     TouchableOpacity,
     View,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import CustomAlert from "../src/components/CustomAlert";
 
 export default function RestrictedContentScreen() {
@@ -283,7 +283,6 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     justifyContent: "center",
     alignItems: "center",
-    transition: "0.2s", // Tạo hiệu ứng đổi màu mượt nếu chạy trên web
   },
   addBtnInactive: {
     backgroundColor: "#F0F0F0", // Màu xám khi trống

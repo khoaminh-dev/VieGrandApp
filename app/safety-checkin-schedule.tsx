@@ -1,191 +1,51 @@
-// app/safety-checkin-schedule.tsx
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import React, { useEffect, useState } from "react";
-import {
-  Alert,
-  ScrollView,
-  StyleSheet,
-  Switch,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View
-} from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
-import { SafetyCheckInService } from "../src/services/SafetyCheckInService";
+import { Alert, StyleSheet, Switch, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import { VpsAppService } from "../src/services/VpsAppService";
 
-export default function SafetyCheckInSchedule() {
+export default function SafetyCheckInScheduleScreen() {
   const router = useRouter();
-  const [morningEnabled, setMorningEnabled] = useState(false);
-  const [eveningEnabled, setEveningEnabled] = useState(false);
-  const [customEnabled, setCustomEnabled] = useState(false);
-  const [customTime, setCustomTime] = useState("");
+  const insets = useSafeAreaInsets();
+  const [enabled, setEnabled] = useState(false);
+  const [morning, setMorning] = useState("08:00");
+  const [evening, setEvening] = useState("20:00");
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    loadSettings();
+    VpsAppService.safety.getSettings().then((data: any) => {
+      setEnabled(Boolean(data.enabled));
+      if (data.morning_time) setMorning(String(data.morning_time).slice(0, 5));
+      if (data.evening_time) setEvening(String(data.evening_time).slice(0, 5));
+    }).catch(() => undefined);
   }, []);
 
-  const loadSettings = async () => {
-    const settings = await SafetyCheckInService.getSettings();
-    setMorningEnabled(settings.morningEnabled || false);
-    setEveningEnabled(settings.eveningEnabled || false);
-    setCustomEnabled(settings.customEnabled || false);
-    setCustomTime(settings.customTime || "");
-  };
-
-  const handleSave = async () => {
-    if (customEnabled && customTime) {
-      if (!/^([0-1]?[0-9]|2[0-3]):[0-5][0-9]$/.test(customTime)) {
-        Alert.alert("Lỗi", "Định dạng giờ không hợp lệ. Vui lòng nhập HH:MM");
-        return;
-      }
-      const [h, m] = customTime.split(":").map(Number);
-      if (h > 23 || m > 59) {
-        Alert.alert("Lỗi", "Giờ phải ≤23, phút phải ≤59");
-        return;
-      }
+  const save = async () => {
+    setSaving(true);
+    try {
+      await VpsAppService.safety.updateSettings({ enabled, morning_time: morning, evening_time: evening });
+      Alert.alert("Đã lưu", "Lịch điểm danh đã được cập nhật.");
+    } catch (error: any) {
+      Alert.alert("Không thể lưu", error?.message || "Vui lòng thử lại.");
+    } finally {
+      setSaving(false);
     }
-
-    await SafetyCheckInService.updateSettings({
-      morningEnabled,
-      eveningEnabled,
-      customEnabled,
-      customTime
-    });
-    Alert.alert("✅ Đã lưu", "Cài đặt nhắc nhở đã được cập nhật");
-    router.back();
   };
 
-  const getCustomIcon = () => {
-    if (!customTime) return "time";
-    const hour = parseInt(customTime.split(":")[0]);
-    if (hour >= 5 && hour < 12) return "sunny";
-    if (hour >= 12 && hour < 18) return "partly-sunny";
-    return "moon";
-  };
-
-  const getCustomLabel = () => {
-    if (!customTime) return "Tùy chỉnh";
-    const hour = parseInt(customTime.split(":")[0]);
-    if (hour >= 5 && hour < 12) return "Buổi sáng";
-    if (hour >= 12 && hour < 18) return "Buổi chiều";
-    return "Buổi tối";
-  };
-
-  return (
-    <SafeAreaView style={styles.container}>
-      <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()}>
-          <Ionicons name="chevron-back" size={24} color="#007AFF" />
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>Lịch nhắc điểm danh</Text>
-        <View style={{ width: 40 }} />
-      </View>
-
-      <ScrollView style={styles.content}>
-        <View style={styles.card}>
-          <View style={styles.row}>
-            <View style={styles.iconBox}>
-              <Ionicons name="sunny" size={24} color="#FFA500" />
-            </View>
-            <View style={styles.textBox}>
-              <Text style={styles.label}>Buổi sáng</Text>
-              <Text style={styles.time}>7:00 - 9:00</Text>
-            </View>
-            <Switch value={morningEnabled} onValueChange={setMorningEnabled} />
-          </View>
-        </View>
-
-        <View style={styles.card}>
-          <View style={styles.row}>
-            <View style={styles.iconBox}>
-              <Ionicons name="moon" size={24} color="#4A90E2" />
-            </View>
-            <View style={styles.textBox}>
-              <Text style={styles.label}>Buổi tối</Text>
-              <Text style={styles.time}>19:00 - 21:00</Text>
-            </View>
-            <Switch value={eveningEnabled} onValueChange={setEveningEnabled} />
-          </View>
-        </View>
-
-        <View style={styles.card}>
-          <View style={styles.row}>
-            <View style={styles.iconBox}>
-              <Ionicons name={getCustomIcon() as any} size={24} color="#9C27B0" />
-            </View>
-            <View style={styles.textBox}>
-              <Text style={styles.label}>{getCustomLabel()}</Text>
-              <TextInput
-                style={styles.input}
-                placeholder="HH:MM"
-                value={customTime}
-                onChangeText={(text) => {
-                  const filtered = text.replace(/[^0-9:]/g, "");
-                  setCustomTime(filtered);
-                }}
-                keyboardType="numbers-and-punctuation"
-                maxLength={5}
-              />
-            </View>
-            <Switch value={customEnabled} onValueChange={setCustomEnabled} />
-          </View>
-        </View>
-
-        <TouchableOpacity style={styles.saveBtn} onPress={handleSave}>
-          <Text style={styles.saveBtnText}>Lưu cài đặt</Text>
-        </TouchableOpacity>
-      </ScrollView>
-    </SafeAreaView>
-  );
+  return <SafeAreaView style={styles.container} edges={["bottom"]}>
+    <View style={[styles.header, { paddingTop: insets.top + 8 }]}><TouchableOpacity onPress={() => router.back()} hitSlop={10}><Ionicons name="chevron-back" size={28} color="#007AFF" /></TouchableOpacity><Text style={styles.headerTitle}>Lịch điểm danh</Text><View style={styles.headerSpacer} /></View>
+    <View style={styles.content}>
+      <Ionicons name="time-outline" size={60} color="#007AFF" />
+      <Text style={styles.title}>Lịch điểm danh</Text>
+      <View style={styles.row}><Text style={styles.label}>Bật lịch điểm danh</Text><Switch value={enabled} onValueChange={setEnabled} /></View>
+      <Text style={styles.label}>Buổi sáng</Text><TextInput style={styles.input} value={morning} onChangeText={setMorning} placeholder="08:00" keyboardType="numbers-and-punctuation" />
+      <Text style={styles.label}>Buổi tối</Text><TextInput style={styles.input} value={evening} onChangeText={setEvening} placeholder="20:00" keyboardType="numbers-and-punctuation" />
+      <TouchableOpacity style={[styles.button, saving && styles.disabled]} onPress={() => void save()} disabled={saving}><Text style={styles.buttonText}>{saving ? "Đang lưu..." : "Lưu lịch"}</Text></TouchableOpacity>
+    </View>
+  </SafeAreaView>;
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#F5F7FA" },
-  header: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    paddingHorizontal: 20,
-    paddingVertical: 15,
-    backgroundColor: "white"
-  },
-  headerTitle: { fontSize: 20, fontWeight: "bold", color: "#333" },
-  content: { flex: 1, padding: 20 },
-  card: {
-    backgroundColor: "white",
-    borderRadius: 16,
-    padding: 20,
-    marginBottom: 15,
-    elevation: 2
-  },
-  row: { flexDirection: "row", alignItems: "center" },
-  iconBox: {
-    width: 50,
-    height: 50,
-    borderRadius: 25,
-    backgroundColor: "#F0F5FA",
-    justifyContent: "center",
-    alignItems: "center",
-    marginRight: 15
-  },
-  textBox: { flex: 1 },
-  label: { fontSize: 16, fontWeight: "600", color: "#333", marginBottom: 4 },
-  time: { fontSize: 14, color: "#999" },
-  input: {
-    fontSize: 14,
-    color: "#007AFF",
-    fontWeight: "600",
-    padding: 0
-  },
-  saveBtn: {
-    backgroundColor: "#007AFF",
-    padding: 18,
-    borderRadius: 16,
-    alignItems: "center",
-    marginTop: 20,
-    marginBottom: 40
-  },
-  saveBtnText: { color: "white", fontSize: 16, fontWeight: "bold" }
+  container: { flex: 1, backgroundColor: "#F8F9FA" }, header: { minHeight: 58, paddingHorizontal: 16, paddingBottom: 10, flexDirection: "row", alignItems: "center", justifyContent: "space-between", backgroundColor: "white" }, headerTitle: { fontSize: 20, fontWeight: "700", color: "#0f172a" }, headerSpacer: { width: 28 }, content: { padding: 28 }, title: { fontSize: 24, fontWeight: "700", marginVertical: 18, color: "#0f172a" }, row: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 20 }, label: { color: "#334155", fontWeight: "600", marginTop: 12, marginBottom: 6 }, input: { backgroundColor: "white", borderWidth: 1, borderColor: "#dbe3ef", borderRadius: 10, padding: 14, fontSize: 16 }, button: { backgroundColor: "#007AFF", padding: 16, borderRadius: 12, alignItems: "center", marginTop: 26 }, disabled: { opacity: 0.6 }, buttonText: { color: "white", fontWeight: "700" },
 });

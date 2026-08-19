@@ -1,75 +1,9 @@
-// app/(relative-tabs)/_layout.tsx
 import { Ionicons } from "@expo/vector-icons";
-import * as Notifications from "expo-notifications";
-import { Tabs, useRouter } from "expo-router";
-import { onAuthStateChanged } from "firebase/auth";
-import {
-  Timestamp,
-  collection,
-  onSnapshot,
-  orderBy,
-  query,
-  where,
-} from "firebase/firestore";
-import React, { useEffect } from "react";
-import { Platform, StyleSheet, View } from "react-native"; // Thêm Platform
-import { auth, db } from "../../src/config/firebase";
-import { NotificationService } from "../../src/services/NotificationService";
+import { Tabs } from "expo-router";
+import React from "react";
+import { StyleSheet, View } from "react-native";
 
 export default function RelativeTabLayout() {
-  const router = useRouter();
-
-  useEffect(() => {
-    let unsubscribe: () => void;
-    let unsubscribeBadge: () => void;
-
-    const authUnsub = onAuthStateChanged(auth, (user) => {
-      if (user) {
-        // Chỉ khởi tạo trên điện thoại
-        if (Platform.OS !== "web") {
-          NotificationService.initNotifications();
-        }
-
-        const startTime = Timestamp.now();
-        const qNew = query(
-          collection(db, "users", user.uid, "notifications"),
-          where("createdAt", ">=", startTime),
-          orderBy("createdAt", "desc"),
-        );
-
-        unsubscribe = onSnapshot(qNew, (snapshot) => {
-          snapshot.docChanges().forEach((change) => {
-            if (change.type === "added" && Platform.OS !== "web") {
-              const data = change.doc.data();
-              // Hỗ trợ cả 2 format: title/body (chat) và message (health)
-              const title = data.title || "Thông báo sức khỏe";
-              const body = data.body || data.message || "Có cập nhật mới";
-              NotificationService.triggerLocalNotification(title, body);
-            }
-          });
-        });
-
-        // LUỒNG BADGE: Chỉ chạy trên Mobile để tránh lỗi nodeValue (Ảnh 1)
-        if (Platform.OS !== "web") {
-          const qUnread = query(
-            collection(db, "users", user.uid, "notifications"),
-            where("isRead", "==", false),
-          );
-          unsubscribeBadge = onSnapshot(qUnread, (snap) => {
-            Notifications.setBadgeCountAsync(snap.size);
-          });
-        }
-      }
-    });
-
-    return () => {
-      authUnsub();
-      if (unsubscribe) unsubscribe();
-      if (unsubscribeBadge) unsubscribeBadge();
-    };
-  }, []);
-
-  // ... (Phần TabIcon và return Tabs giữ nguyên như cũ)
   const TabIcon = ({ name, focused }: { name: any; focused: boolean }) => (
     <View style={[styles.iconWrapper, focused && styles.activeWrapper]}>
       <Ionicons

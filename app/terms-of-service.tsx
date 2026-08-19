@@ -2,13 +2,13 @@ import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import React from "react";
 import {
-    SafeAreaView,
     ScrollView,
     StyleSheet,
     Text,
     TouchableOpacity,
     View,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 
 export default function TermsOfServiceScreen() {
   const router = useRouter();
@@ -38,9 +38,9 @@ export default function TermsOfServiceScreen() {
         <View style={styles.contentCard}>
           <Text style={styles.sectionTitle}>1. Chấp nhận điều khoản</Text>
           <Text style={styles.paragraph}>
-            Bằng việc tải xuống, cài đặt hoặc sử dụng ứng dụng VieGrand ("Ứng
-            dụng"), bạn đồng ý tuân thủ và bị ràng buộc bởi các điều khoản dịch
-            vụ này ("Điều khoản"). Nếu bạn không đồng ý với bất kỳ phần nào của
+            Bằng việc tải xuống, cài đặt hoặc sử dụng ứng dụng VieGrand (&quot;Ứng
+            dụng&quot;), bạn đồng ý tuân thủ và bị ràng buộc bởi các điều khoản dịch
+            vụ này (&quot;Điều khoản&quot;). Nếu bạn không đồng ý với bất kỳ phần nào của
             các điều khoản này, vui lòng không sử dụng Ứng dụng.
           </Text>
 
@@ -65,9 +65,8 @@ export default function TermsOfServiceScreen() {
           <Text style={styles.sectionTitle}>3. Đăng ký và tài khoản</Text>
           <Text style={styles.paragraph}>
             Để sử dụng đầy đủ tính năng, người dùng cần tạo tài khoản. Bạn có
-            trách nhiệm bảo mật Private Key của mình. Chúng tôi không chịu trách
-            nhiệm cho bất kỳ tổn thất nào phát sinh từ việc lộ thông tin bảo
-            mật.
+            trách nhiệm bảo mật thông tin đăng nhập của mình. Chúng tôi không chịu
+            trách nhiệm cho bất kỳ tổn thất nào phát sinh từ việc lộ thông tin.
           </Text>
           <Text style={styles.bulletPoint}>
             • Cung cấp thông tin chính xác và cập nhật

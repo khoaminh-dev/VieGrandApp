@@ -1,18 +1,20 @@
 // app/voice-commands.tsx
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-import React from "react";
+import React, { useState } from "react";
 import {
-    SafeAreaView,
     ScrollView,
     StyleSheet,
     Text,
     TouchableOpacity,
     View,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+import VoiceModal from "../src/components/VoiceModal";
 
 export default function VoiceCommandsScreen() {
   const router = useRouter();
+  const [voiceVisible, setVoiceVisible] = useState(false);
 
   return (
     <SafeAreaView style={styles.safeArea}>
@@ -83,10 +85,15 @@ export default function VoiceCommandsScreen() {
 
       {/* 5. NÚT MICRO ĐỒNG BỘ */}
       <View style={styles.floatingMicContainer}>
-        <TouchableOpacity style={styles.micButton} activeOpacity={0.8}>
+        <TouchableOpacity style={styles.micButton} activeOpacity={0.8} onPress={() => setVoiceVisible(true)}>
           <Ionicons name="mic" size={28} color="white" />
         </TouchableOpacity>
       </View>
+      <VoiceModal
+        visible={voiceVisible}
+        mode="command"
+        onClose={() => setVoiceVisible(false)}
+      />
     </SafeAreaView>
   );
 }

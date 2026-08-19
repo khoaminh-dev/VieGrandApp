@@ -1,235 +1,194 @@
-// app/camera-monitor.tsx
 import { Ionicons } from "@expo/vector-icons";
+import { ResizeMode, Video } from "expo-av";
 import { useRouter } from "expo-router";
-import { StatusBar } from "expo-status-bar";
 import React, { useEffect, useState } from "react";
-import {
-    Dimensions,
-    ImageBackground,
-    SafeAreaView,
-    ScrollView,
-    StyleSheet,
-    Text,
-    TouchableOpacity,
-    View,
-} from "react-native";
+import { ActivityIndicator, FlatList, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { VpsAppService } from "../src/services/VpsAppService";
 
-const { width } = Dimensions.get("window");
+type SecurityCamera = {
+  id: string;
+  name: string;
+  description?: string | null;
+  hls_url: string;
+  thumbnail_url?: string | null;
+};
 
 export default function CameraMonitorScreen() {
   const router = useRouter();
-  const [currentTime, setCurrentTime] = useState(new Date());
+  const [cameras, setCameras] = useState<SecurityCamera[]>([]);
+  const [selectedCamera, setSelectedCamera] = useState<SecurityCamera | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [streamLoading, setStreamLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [streamError, setStreamError] = useState("");
 
-  // 1. Logic chạy đồng hồ thời gian thực
   useEffect(() => {
-    const timer = setInterval(() => {
-      setCurrentTime(new Date());
-    }, 1000);
-    return () => clearInterval(timer);
+    let active = true;
+    const loadCameras = async () => {
+      try {
+        const items = (await VpsAppService.securityCameras.list()) as SecurityCamera[];
+        if (!active) return;
+        setCameras(items);
+        setSelectedCamera(items[0] || null);
+      } catch (loadError: any) {
+        if (active) setError(loadError?.message || "Không thể tải danh sách camera.");
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+
+    void loadCameras();
+    return () => {
+      active = false;
+    };
   }, []);
 
-  // Hàm định dạng thứ trong tuần bằng tiếng Việt
-  const getDayName = (day: number) => {
-    const days = [
-      "Chủ Nhật",
-      "Thứ Hai",
-      "Thứ Ba",
-      "Thứ Tư",
-      "Thứ Năm",
-      "Thứ Sáu",
-      "Thứ Bảy",
-    ];
-    return days[day];
-  };
-
-  // Hàm định dạng giờ:phút:giây
-  const formatTime = (date: Date) => {
-    return date.toLocaleTimeString("vi-VN", { hour12: false });
-  };
-
-  // Hàm định dạng ngày/tháng/năm
-  const formatDate = (date: Date) => {
-    return `${getDayName(date.getDay())}, ${date.getDate()} tháng ${date.getMonth() + 1}, ${date.getFullYear()}`;
+  const selectCamera = (camera: SecurityCamera) => {
+    setStreamError("");
+    setStreamLoading(true);
+    setSelectedCamera(camera);
   };
 
   return (
-    <ImageBackground
-      source={require("../assets/images/home_bg.png")}
-      style={styles.background}
-    >
-      <StatusBar style="light" />
-      <SafeAreaView style={styles.safeArea}>
-        {/* 1. HEADER */}
-        <View style={styles.header}>
-          <TouchableOpacity
-            style={styles.backBtn}
-            onPress={() => router.back()}
-          >
-            <Ionicons name="chevron-back" size={24} color="white" />
-          </TouchableOpacity>
-          <Text style={styles.headerTitle}>Camera Giám Sát</Text>
-          <View style={{ width: 40 }} />
+    <SafeAreaView style={styles.safeArea} edges={["top", "bottom"]}>
+      <View style={styles.header}>
+        <TouchableOpacity style={styles.backButton} onPress={() => router.back()} accessibilityLabel="Quay lại">
+          <Ionicons name="chevron-back" size={25} color="#10253B" />
+        </TouchableOpacity>
+        <View style={styles.headerCopy}>
+          <Text style={styles.title}>Camera an ninh</Text>
+          <Text style={styles.subtitle}>Theo dõi camera trong nhà</Text>
         </View>
+        <View style={styles.liveBadge}>
+          <View style={styles.liveDot} />
+          <Text style={styles.liveText}>LIVE</Text>
+        </View>
+      </View>
 
-        <ScrollView
-          contentContainerStyle={styles.scrollContent}
-          showsVerticalScrollIndicator={false}
-        >
-          {/* 2. KHUNG CAMERA (VIDEO PLAYER PLACEHOLDER) */}
-          <View style={styles.cameraContainer}>
-            {/* Nút phóng to ở góc */}
-            <TouchableOpacity style={styles.fullscreenBtn}>
-              <Ionicons name="scan-outline" size={20} color="white" />
-            </TouchableOpacity>
-
-            {/* Icon trung tâm */}
-            <View style={styles.centerIconBox}>
-              <View style={styles.blueCircle}>
-                <Ionicons name="videocam" size={40} color="white" />
+      {loading ? (
+        <View style={styles.centerState}>
+          <ActivityIndicator size="large" color="#147FEA" />
+          <Text style={styles.stateText}>Đang tải camera...</Text>
+        </View>
+      ) : error ? (
+        <View style={styles.centerState}>
+          <Ionicons name="cloud-offline-outline" size={58} color="#A8B6C5" />
+          <Text style={styles.stateTitle}>Chưa kết nối được</Text>
+          <Text style={styles.stateText}>{error}</Text>
+        </View>
+      ) : cameras.length === 0 ? (
+        <View style={styles.centerState}>
+          <View style={styles.emptyIcon}>
+            <Ionicons name="videocam-outline" size={42} color="#147FEA" />
+          </View>
+          <Text style={styles.stateTitle}>Chưa có camera</Text>
+          <Text style={styles.stateText}>Camera sẽ xuất hiện sau khi được cấu hình trên VPS.</Text>
+        </View>
+      ) : (
+        <View style={styles.body}>
+          {selectedCamera ? (
+            <View style={styles.playerCard}>
+              <Video
+                key={selectedCamera.id}
+                style={styles.video}
+                source={{ uri: selectedCamera.hls_url }}
+                useNativeControls
+                resizeMode={ResizeMode.CONTAIN}
+                shouldPlay
+                isMuted
+                onLoadStart={() => {
+                  setStreamLoading(true);
+                  setStreamError("");
+                }}
+                onLoad={() => setStreamLoading(false)}
+                onError={(message) => {
+                  setStreamLoading(false);
+                  setStreamError(String(message || "Không thể phát stream camera."));
+                }}
+              />
+              {streamLoading ? (
+                <View style={styles.playerOverlay}>
+                  <ActivityIndicator size="large" color="#FFFFFF" />
+                  <Text style={styles.overlayText}>Đang kết nối camera...</Text>
+                </View>
+              ) : null}
+              {streamError ? (
+                <View style={styles.playerOverlay}>
+                  <Ionicons name="warning-outline" size={38} color="#FFD166" />
+                  <Text style={styles.overlayText}>Stream tạm thời không khả dụng</Text>
+                  <Text style={styles.overlayHint}>Kiểm tra server camera trên VPS</Text>
+                </View>
+              ) : null}
+              <View style={styles.playerFooter}>
+                <View style={styles.statusDot} />
+                <Text style={styles.playerName}>{selectedCamera.name}</Text>
+                <Text style={styles.playerMeta}>Đang phát trực tiếp</Text>
               </View>
-              <Text style={styles.cameraTitle}>Camera Stream</Text>
-              <Text style={styles.rtspLink}>
-                RTSP: rtsp://103.152.165.178:8554/stream
-              </Text>
             </View>
+          ) : null}
 
-            {/* Trạng thái kết nối (Pill Button) */}
-            <View style={styles.connectingBadge}>
-              <View style={styles.greenDot} />
-              <Text style={styles.connectingText}>Đang kết nối...</Text>
-            </View>
-          </View>
-
-          {/* 3. THẺ ĐỒNG HỒ (TIME CARD) */}
-          <View style={styles.timeCard}>
-            <Text style={styles.clockText}>{formatTime(currentTime)}</Text>
-            <Text style={styles.dateText}>{formatDate(currentTime)}</Text>
-          </View>
-
-          {/* 4. THANH TRẠNG THÁI CUỐI CÙNG */}
-          <View style={styles.statusFooter}>
-            <View style={styles.greenDot} />
-            <Text style={styles.statusFooterText}>Camera đang hoạt động</Text>
-          </View>
-        </ScrollView>
-      </SafeAreaView>
-    </ImageBackground>
+          <Text style={styles.sectionTitle}>Các camera</Text>
+          <FlatList
+            data={cameras}
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.cameraList}
+            keyExtractor={(item) => item.id}
+            renderItem={({ item }) => {
+              const selected = selectedCamera?.id === item.id;
+              return (
+                <TouchableOpacity
+                  style={[styles.cameraItem, selected && styles.cameraItemSelected]}
+                  onPress={() => selectCamera(item)}
+                  accessibilityLabel={`Xem ${item.name}`}
+                >
+                  <View style={[styles.cameraIcon, selected && styles.cameraIconSelected]}>
+                    <Ionicons name="videocam" size={22} color={selected ? "#FFFFFF" : "#147FEA"} />
+                  </View>
+                  <Text style={[styles.cameraName, selected && styles.cameraNameSelected]} numberOfLines={1}>
+                    {item.name}
+                  </Text>
+                </TouchableOpacity>
+              );
+            }}
+          />
+        </View>
+      )}
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  background: { flex: 1 },
-  safeArea: { flex: 1 },
-
-  header: {
-    height: 60,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 15,
-    backgroundColor: "#0055aa", // Màu xanh header chuẩn ảnh
-  },
-  backBtn: { padding: 5 },
-  headerTitle: { fontSize: 18, fontWeight: "bold", color: "white" },
-
-  scrollContent: { padding: 20, alignItems: "center" },
-
-  // Camera Box Styles
-  cameraContainer: {
-    width: "100%",
-    height: width, // Hình vuông hoặc hơi chữ nhật
-    backgroundColor: "#111",
-    borderRadius: 20,
-    justifyContent: "center",
-    alignItems: "center",
-    padding: 20,
-    position: "relative",
-    elevation: 10,
-    shadowColor: "#000",
-    shadowOpacity: 0.3,
-    shadowRadius: 10,
-  },
-  fullscreenBtn: {
-    position: "absolute",
-    top: 20,
-    right: 20,
-    padding: 8,
-    backgroundColor: "rgba(255,255,255,0.1)",
-    borderRadius: 10,
-  },
-  centerIconBox: { alignItems: "center" },
-  blueCircle: {
-    width: 80,
-    height: 80,
-    borderRadius: 40,
-    backgroundColor: "#007AFF",
-    justifyContent: "center",
-    alignItems: "center",
-    marginBottom: 20,
-  },
-  cameraTitle: {
-    color: "white",
-    fontSize: 20,
-    fontWeight: "bold",
-    marginBottom: 10,
-  },
-  rtspLink: {
-    color: "#888",
-    fontSize: 12,
-    textAlign: "center",
-    marginBottom: 30,
-  },
-
-  connectingBadge: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: "#2E7D32",
-    paddingVertical: 10,
-    paddingHorizontal: 25,
-    borderRadius: 25,
-    gap: 10,
-  },
-  connectingText: { color: "#A5D6A7", fontWeight: "500" },
-  greenDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: "#4CAF50",
-  },
-
-  // Time Card Styles
-  timeCard: {
-    width: "100%",
-    backgroundColor: "white",
-    borderRadius: 20,
-    padding: 25,
-    marginTop: 30,
-    alignItems: "center",
-    elevation: 5,
-    shadowColor: "#000",
-    shadowOpacity: 0.05,
-    shadowRadius: 10,
-  },
-  clockText: {
-    fontSize: 42,
-    fontWeight: "bold",
-    color: "#1A4A8E",
-    letterSpacing: 2,
-  },
-  dateText: { fontSize: 16, color: "#666", marginTop: 10 },
-
-  // Status Footer
-  statusFooter: {
-    width: "100%",
-    backgroundColor: "white",
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    paddingVertical: 12,
-    borderRadius: 15,
-    marginTop: 20,
-    gap: 10,
-    elevation: 2,
-  },
-  statusFooterText: { color: "#2E7D32", fontWeight: "bold", fontSize: 14 },
+  safeArea: { flex: 1, backgroundColor: "#F5F8FC" },
+  header: { minHeight: 76, paddingHorizontal: 18, flexDirection: "row", alignItems: "center", backgroundColor: "#FFFFFF", borderBottomWidth: 1, borderBottomColor: "#E5EDF5" },
+  backButton: { width: 42, height: 42, borderRadius: 21, alignItems: "center", justifyContent: "center", backgroundColor: "#EEF5FC" },
+  headerCopy: { flex: 1, marginLeft: 12 },
+  title: { color: "#10253B", fontSize: 21, fontWeight: "800" },
+  subtitle: { color: "#71859A", fontSize: 13, marginTop: 3 },
+  liveBadge: { flexDirection: "row", alignItems: "center", paddingHorizontal: 9, paddingVertical: 6, borderRadius: 12, backgroundColor: "#FFF1F2" },
+  liveDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: "#E05272", marginRight: 5 },
+  liveText: { color: "#C63D5D", fontSize: 11, fontWeight: "800" },
+  body: { flex: 1, paddingTop: 18 },
+  playerCard: { marginHorizontal: 16, overflow: "hidden", borderRadius: 22, backgroundColor: "#0B1828", shadowColor: "#193B5C", shadowOpacity: 0.18, shadowRadius: 14, shadowOffset: { width: 0, height: 7 }, elevation: 6 },
+  video: { width: "100%", aspectRatio: 16 / 9, backgroundColor: "#0B1828" },
+  playerOverlay: { ...StyleSheet.absoluteFillObject, bottom: 45, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(5,14,25,0.72)" },
+  overlayText: { color: "#FFFFFF", fontSize: 15, fontWeight: "700", marginTop: 10 },
+  overlayHint: { color: "#B8C9D9", fontSize: 12, marginTop: 5 },
+  playerFooter: { height: 45, paddingHorizontal: 14, flexDirection: "row", alignItems: "center", backgroundColor: "#0B1828" },
+  statusDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: "#40D39C", marginRight: 8 },
+  playerName: { color: "#FFFFFF", fontSize: 14, fontWeight: "800" },
+  playerMeta: { color: "#AFC2D5", fontSize: 12, marginLeft: 8 },
+  sectionTitle: { color: "#10253B", fontSize: 18, fontWeight: "800", marginTop: 25, marginLeft: 18 },
+  cameraList: { paddingHorizontal: 18, paddingVertical: 14, gap: 10 },
+  cameraItem: { width: 118, minHeight: 98, padding: 10, borderRadius: 17, alignItems: "center", justifyContent: "center", backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "#E5EDF5" },
+  cameraItemSelected: { backgroundColor: "#147FEA", borderColor: "#147FEA" },
+  cameraIcon: { width: 45, height: 45, borderRadius: 15, alignItems: "center", justifyContent: "center", backgroundColor: "#EAF4FF" },
+  cameraIconSelected: { backgroundColor: "rgba(255,255,255,0.22)" },
+  cameraName: { color: "#324A62", fontSize: 13, fontWeight: "700", marginTop: 8, maxWidth: 96 },
+  cameraNameSelected: { color: "#FFFFFF" },
+  centerState: { flex: 1, paddingHorizontal: 35, alignItems: "center", justifyContent: "center" },
+  emptyIcon: { width: 86, height: 86, borderRadius: 30, alignItems: "center", justifyContent: "center", backgroundColor: "#EAF4FF", marginBottom: 18 },
+  stateTitle: { color: "#16304A", fontSize: 20, fontWeight: "800", textAlign: "center", marginTop: 16 },
+  stateText: { color: "#71859A", fontSize: 15, lineHeight: 23, textAlign: "center", marginTop: 8 },
 });

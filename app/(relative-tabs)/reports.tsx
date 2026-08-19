@@ -1,30 +1,21 @@
 // app/(relative-tabs)/reports.tsx
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-import {
-  collection,
-  doc,
-  getDoc,
-  getDocs,
-  orderBy,
-  query,
-  Timestamp,
-  where
-} from "firebase/firestore";
 import React, { useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
   Dimensions,
-  SafeAreaView,
   ScrollView,
   StyleSheet,
   Text,
   TouchableOpacity,
   View
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { BarChart, LineChart, PieChart } from "react-native-gifted-charts";
-import { auth, db } from "../../src/config/firebase";
+import { VpsAdminService } from "../../src/services/VpsAdminService";
+import { VpsAppService } from "../../src/services/VpsAppService";
 
 const { width } = Dimensions.get("window");
 
@@ -32,9 +23,9 @@ export default function ReportsScreen() {
   const router = useRouter();
 
   // -- Quản lý danh sách người thân --
-  const [familyMembers, setFamilyMembers] = useState<any[]>([]);
-  const [selectedElderly, setSelectedElderly] = useState<any>(null);
-  const [loadingFamily, setLoadingFamily] = useState(true);
+  const [users, setUsers] = useState<any[]>([]);
+  const [selectedUser, setSelectedUser] = useState<any>(null);
+  const [loadingUsers, setLoadingUsers] = useState(true);
 
   // -- Quản lý Filter --
   const [selectedTime, setSelectedTime] = useState(7);
@@ -64,55 +55,55 @@ export default function ReportsScreen() {
 
   // 1. LẤY DANH SÁCH NGƯỜI CAO TUỔI THẬT
   useEffect(() => {
-    const fetchFamily = async () => {
-      const user = auth.currentUser;
-      if (!user) return;
+    const fetchUsers = async () => {
       try {
-        const myDoc = await getDoc(doc(db, "users", user.uid));
-        if (myDoc.exists()) {
-          const memberIds = myDoc.data().familyMembers || [];
-          const membersData = [];
-          for (const id of memberIds) {
-            const uDoc = await getDoc(doc(db, "users", id));
-            if (uDoc.exists()) {
-              const data = uDoc.data();
-              if (data.role === "elder") {
-                membersData.push({ id: uDoc.id, ...data });
-              }
-            }
-          }
-          setFamilyMembers(membersData);
-          if (membersData.length > 0) setSelectedElderly(membersData[0]);
-        }
+        const result = await VpsAdminService.getUsers({ limit: 200 });
+        const membersData = (result.items || []).map((item: any) => ({
+          id: item.id,
+          name: item.full_name || item.email || item.id,
+          email: item.email,
+          phone: item.phone_number,
+          role: item.role,
+          ...item,
+        }));
+        setUsers(membersData);
+        if (membersData.length > 0) setSelectedUser(membersData[0]);
       } catch (e) {
         console.log("Lỗi tải gia đình:", e);
       } finally {
-        setLoadingFamily(false);
+        setLoadingUsers(false);
       }
     };
-    fetchFamily();
+    fetchUsers();
   }, []);
 
   // 2. LẤY DỮ LIỆU TỔNG HỢP THẬT
   useEffect(() => {
-    if (selectedElderly) fetchAllRealData(selectedElderly.id);
-  }, [selectedElderly, selectedTime]);
+    if (selectedUser) fetchAllRealData(selectedUser.id);
+  }, [selectedUser, selectedTime]);
 
   const fetchAllRealData = async (uid: string) => {
     setLoadingData(true);
     try {
-      const timeThreshold = new Date();
-      timeThreshold.setDate(timeThreshold.getDate() - selectedTime);
-      const firestoreThreshold = Timestamp.fromDate(timeThreshold);
-
-      // --- A. Dữ liệu Sức khỏe ---
-      const qHealth = query(
-        collection(db, "users", uid, "health_records"),
-        where("createdAt", ">=", firestoreThreshold),
-        orderBy("createdAt", "desc"),
-      );
-      const snapHealth = await getDocs(qHealth);
-      const recsHealth = snapHealth.docs.map((d) => d.data());
+      // Start independent requests together so the report does not wait in a waterfall.
+      const medicineDataPromise = Promise.all([VpsAppService.medicines.list(uid), VpsAppService.medicines.logs(uid)]);
+      // Health measurements are read from the VPS admin API. The backend does
+      // not currently expose a user-specific query, so filter the returned
+      // admin records locally by the selected user id.
+      const result = await VpsAdminService.getHealthMeasurements({ limit: 200 });
+      const threshold = Date.now() - selectedTime * 24 * 60 * 60 * 1000;
+      const recsHealth = (result.items || [])
+        .filter((item: any) => !uid || item.user_id === uid)
+        .filter((item: any) => {
+          const measuredAt = Date.parse(item.measured_at || item.created_at || "");
+          return !Number.isFinite(measuredAt) || measuredAt >= threshold;
+        })
+        .map((item: any) => ({
+          ...item,
+          sys: Number(item.systolic_bp ?? item.sys ?? 0),
+          dia: Number(item.diastolic_bp ?? item.dia ?? 0),
+          pulse: Number(item.heart_rate ?? item.pulse ?? 0),
+        }));
 
       if (recsHealth.length > 0) {
         const sorted = [...recsHealth].reverse();
@@ -156,46 +147,43 @@ export default function ReportsScreen() {
         });
       }
 
-      // --- B. Dữ liệu Thuốc men ---
-      const qMeds = query(collection(db, "users", uid, "medications"));
-      const snapMeds = await getDocs(qMeds);
-      const recsMeds = snapMeds.docs.map((d) => d.data());
-      if (recsMeds.length > 0) {
-        const avgC = Math.round(
-          recsMeds.reduce((acc, curr) => acc + (curr.compliance || 0), 0) /
-            recsMeds.length,
-        );
-        setMedStats({
-          list: recsMeds.map((m) => ({
-            value: m.compliance || 0,
-            label: m.name.slice(0, 3),
-          })),
-          avgCompliance: avgC,
-          missedCount: recsMeds.filter((m) => (m.compliance || 0) < 80).length,
+      try {
+        const [medicines, logs] = await medicineDataPromise;
+        const recentLogs = logs.filter((item: any) => {
+          const scheduledAt = Date.parse(item.scheduled_for || item.confirmed_at || item.created_at || "");
+          return !Number.isFinite(scheduledAt) || scheduledAt >= threshold;
         });
-      } else {
+        const taken = recentLogs.filter((item: any) => item.status === "taken").length;
+        const missed = recentLogs.filter((item: any) => item.status === "missed").length;
+        const total = taken + missed;
+        const medicineCompliance = medicines.map((medicine: any) => {
+          const medicineLogs = recentLogs.filter((item: any) => item.medication_id === medicine.id);
+          const medicineTaken = medicineLogs.filter((item: any) => item.status === "taken").length;
+          const medicineMissed = medicineLogs.filter((item: any) => item.status === "missed").length;
+          const medicineTotal = medicineTaken + medicineMissed;
+          return { value: medicineTotal ? Math.round((medicineTaken / medicineTotal) * 100) : 0, label: String(medicine.name || "Thuốc").slice(0, 8) };
+        }).filter((item: any) => item.value > 0 || medicines.length === 1);
+        const dayCount = Math.min(selectedTime, 14);
+        const activity = Array.from({ length: dayCount }, (_, index) => {
+          const date = new Date();
+          date.setHours(0, 0, 0, 0);
+          date.setDate(date.getDate() - (dayCount - index - 1));
+          const next = new Date(date);
+          next.setDate(next.getDate() + 1);
+          const dayTaken = recentLogs.filter((item: any) => {
+            const at = new Date(item.confirmed_at || item.scheduled_for || item.created_at || 0);
+            return item.status === "taken" && at >= date && at < next;
+          }).length;
+          return { value: dayTaken, label: `${date.getDate()}/${date.getMonth() + 1}` };
+        });
+        setMedStats({ list: medicineCompliance, avgCompliance: total ? Math.round((taken / total) * 100) : 0, missedCount: missed });
+        setActivityStats({ list: activity, totalDone: taken, ratio: total ? Math.round((taken / total) * 100) : 0 });
+      } catch {
         setMedStats({ list: [], avgCompliance: 0, missedCount: 0 });
-      }
-
-      // --- C. Dữ liệu Hoạt động ---
-      const qAct = query(
-        collection(db, "users", uid, "reminders"),
-        where("createdAt", ">=", firestoreThreshold),
-      );
-      const snapAct = await getDocs(qAct);
-      const recsAct = snapAct.docs.map((d) => d.data());
-      if (recsAct.length > 0) {
-        const done = recsAct.filter((a) => a.isDone).length;
-        setActivityStats({
-          list: recsAct
-            .slice(0, 7)
-            .map((a, i) => ({ value: a.isDone ? 10 : 2, label: `N${i + 1}` })),
-          totalDone: done,
-          ratio: Math.round((done / recsAct.length) * 100),
-        });
-      } else {
         setActivityStats({ list: [], totalDone: 0, ratio: 0 });
       }
+      return;
+
     } catch (e) {
       console.log("Lỗi fetch data:", e);
     } finally {
@@ -375,7 +363,7 @@ export default function ReportsScreen() {
   );
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView style={styles.safeArea} edges={["top"]}>
       <View style={styles.header}>
         <TouchableOpacity onPress={() => router.back()}>
           <Ionicons name="chevron-back" size={24} color="#333" />
@@ -395,7 +383,7 @@ export default function ReportsScreen() {
         contentContainerStyle={styles.scrollContent}
       >
         <Text style={styles.sectionLabel}>Chọn người dùng</Text>
-        {loadingFamily ? (
+        {loadingUsers ? (
           <ActivityIndicator color="#007AFF" />
         ) : (
           <ScrollView
@@ -403,13 +391,13 @@ export default function ReportsScreen() {
             showsHorizontalScrollIndicator={false}
             style={styles.userPicker}
           >
-            {familyMembers.map((member) => (
+            {users.map((member) => (
               <TouchableOpacity
                 key={member.id}
-                onPress={() => setSelectedElderly(member)}
+                onPress={() => setSelectedUser(member)}
                 style={[
                   styles.userCard,
-                  selectedElderly?.id === member.id && styles.userCardActive,
+                    selectedUser?.id === member.id && styles.userCardActive,
                 ]}
               >
                 <View
@@ -417,14 +405,14 @@ export default function ReportsScreen() {
                     styles.miniAvatar,
                     {
                       backgroundColor:
-                        selectedElderly?.id === member.id ? "#007AFF" : "#EEE",
+                        selectedUser?.id === member.id ? "#007AFF" : "#EEE",
                     },
                   ]}
                 >
                   <Text
                     style={{
                       color:
-                        selectedElderly?.id === member.id ? "white" : "#666",
+                      selectedUser?.id === member.id ? "white" : "#666",
                       fontWeight: "bold",
                     }}
                   >
@@ -439,7 +427,7 @@ export default function ReportsScreen() {
                 </Text>
               </TouchableOpacity>
             ))}
-            {familyMembers.length === 0 && (
+            {users.length === 0 && (
               <Text style={{ color: "#999", marginLeft: 10 }}>
                 Chưa kết nối ai
               </Text>
@@ -506,20 +494,13 @@ export default function ReportsScreen() {
           />
         </ScrollView>
 
-        {loadingData ? (
-          <ActivityIndicator
-            size="large"
-            color="#007AFF"
-            style={{ marginTop: 50 }}
-          />
-        ) : (
-          <View>
-            {activeTab === "overview" && renderOverview()}
-            {activeTab === "health" && renderHealth()}
-            {activeTab === "activity" && renderActivity()}
-            {activeTab === "medicine" && renderMedicine()}
-          </View>
-        )}
+        <View>
+          {loadingData && <View style={styles.refreshing}><ActivityIndicator size="small" color="#007AFF" /><Text style={styles.refreshingText}>Đang cập nhật...</Text></View>}
+          {activeTab === "overview" && renderOverview()}
+          {activeTab === "health" && renderHealth()}
+          {activeTab === "activity" && renderActivity()}
+          {activeTab === "medicine" && renderMedicine()}
+        </View>
       </ScrollView>
     </SafeAreaView>
   );
@@ -561,11 +542,13 @@ const styles = StyleSheet.create({
     alignItems: "center",
     padding: 15,
     backgroundColor: "white",
-    paddingTop: 45,
+    paddingTop: 12,
   },
   headerTitle: { fontSize: 20, fontWeight: "bold" },
   iconBtn: { padding: 5 },
   scrollContent: { padding: 20, paddingBottom: 100 },
+  refreshing: { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 8 },
+  refreshingText: { color: "#64748b", fontSize: 12 },
   sectionLabel: {
     fontSize: 16,
     fontWeight: "bold",

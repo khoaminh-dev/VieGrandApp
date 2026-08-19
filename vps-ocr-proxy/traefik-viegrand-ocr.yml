@@ -1,0 +1,22 @@
+http:
+  routers:
+    viegrand-ocr:
+      rule: "Host(`admin.viegrand.site`) && PathPrefix(`/api/ocr`)"
+      entryPoints:
+        - websecure
+      priority: 200
+      middlewares:
+        - viegrand-ocr-strip-api
+      service: viegrand-ocr
+      tls:
+        certResolver: letsencrypt
+  middlewares:
+    viegrand-ocr-strip-api:
+      stripPrefix:
+        prefixes:
+          - /api
+  services:
+    viegrand-ocr:
+      loadBalancer:
+        servers:
+          - url: "http://viegrand-ocr-proxy:8090"

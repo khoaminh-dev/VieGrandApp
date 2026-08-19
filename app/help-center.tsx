@@ -3,13 +3,13 @@ import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import React, { useState } from "react";
 import {
-    SafeAreaView,
     ScrollView,
     StyleSheet,
     Text,
     TouchableOpacity,
     View,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 
 // Dữ liệu câu hỏi thường gặp
 const FAQS = [
@@ -18,7 +18,6 @@ const FAQS = [
     q: "Làm thế nào để sử dụng tính năng gọi khẩn cấp?",
     tag: "Khẩn cấp",
   },
-  { id: 2, q: "Cách kết nối với người thân?", tag: "Kết nối" },
   { id: 3, q: "Làm sao để sử dụng lệnh thoại?", tag: "Lệnh thoại" },
   { id: 4, q: "Cách đọc sách và chơi game?", tag: "Giải trí" },
   { id: 5, q: "Làm thế nào để kiểm tra sức khỏe?", tag: "Sức khỏe" },
